@@ -3089,6 +3089,7 @@ window.initMap = function() {
     }
     document.getElementById('nbp-dist').textContent =
       withDist.length ? `最寄り ${withDist[0].km < 1 ? Math.round(withDist[0].km*1000)+'m' : withDist[0].km.toFixed(1)+'km'}` : '';
+    if (window.IgFeed) { try { window.IgFeed.nearby(body, lat, lng); } catch(e){} }
     document.getElementById('nearby-panel').classList.add('open');
     if (!usedFallback) { map.setCenter({lat, lng}); map.setZoom(13); }
   }
@@ -3199,6 +3200,7 @@ window.initMap = function() {
   window.closeNearby = function() {
     document.getElementById('nearby-panel').classList.remove('open');
     _exitTapMode();
+    if (window.IgFeed) { try { window.IgFeed.panelClosed(); } catch(e){} }
   };
   // ══════════════════════════════════════════
   // 市区町村フィルター
@@ -3675,6 +3677,23 @@ window.initMap = function() {
         }
       })
       .catch(function(e){ console.warn('teamOverrides', e); });
+  })();
+
+  // ══════════════════════════════════════════
+  // チームの新着投稿（Instagram） — 本体は js/ig-feed.js
+  //   GAS の action=igFeed（InstaFeed.gs）が返す最新投稿を、右下カードと近くのチームパネルに出す。
+  //   APP_CONFIG.TEAM_IG_FEED が false なら出さない。
+  // ══════════════════════════════════════════
+  (function initIgFeed() {
+    var cfg = window.APP_CONFIG || {};
+    if (!window.IgFeed || cfg.TEAM_IG_FEED === false || !cfg.TEAM_GAS_URL) return;
+    window.IgFeed.start({
+      url: cfg.TEAM_GAS_URL,
+      teams: function(){ return teamData; },
+      coords: _teamBestCoords,
+      km: haversineKm,
+      esc: _escHtml,
+    });
   })();
 
   // ══════════════════════════════════════════

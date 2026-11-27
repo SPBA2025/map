@@ -55,6 +55,14 @@ function doGet(e) {
     if (p.token !== APPROVE_TOKEN) return _tjson({ ok: false, error: 'token' });
     return _tjson(adminTeamHistory_());
   }
+  // チームの新着投稿（Instagram）: InstaFeed.gs。ファイルを追加していなければ空で返す
+  if (action === 'igFeed') {
+    return _tjson(typeof igFeed_ === 'function' ? igFeed_() : { ok: true, items: [] });
+  }
+  if (action === 'igStatus') {
+    if (p.token !== APPROVE_TOKEN) return _tjson({ ok: false, error: 'token' });
+    return _tjson(typeof igStatus_ === 'function' ? igStatus_() : { ok: false, error: 'InstaFeed.gs がありません' });
+  }
   // 既定: 承認済みの差分（上書き/新規）を配信 → team-map.js が土台に重ねる
   return _tjson(getTeamOverrides());
 }
