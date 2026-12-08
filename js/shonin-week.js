@@ -57,14 +57,16 @@
       opt.parkUrl ? getJson(withQ(opt.parkUrl, 'action=adminHistory&' + t)) : Promise.resolve(null),
       team ? getJson(withQ(team, 'action=adminTeamHistory&' + t)) : Promise.resolve(null),
       team ? getJson(withQ(team, 'action=analytics&' + t + (opt.fresh ? '&fresh=1' : ''))) : Promise.resolve(null),
-      team ? getJson(team) : Promise.resolve(null)
+      team ? getJson(team) : Promise.resolve(null),
+      (team && window.ShoninSns) ? window.ShoninSns.fetchSummary(team, opt.token, false) : Promise.resolve(null)
     ];
     Promise.all(jobs).then(function (r) {
       if ((opt.isStale && opt.isStale()) || my !== lastOpt) return;
       if (r.indexOf('token') >= 0) { opt.onTokenError(); return; }
       var d = {
         parkPending: r[0] && r[0].items, teamPending: r[1] && r[1].items,
-        parkHist: r[2], teamHist: r[3], ga: (r[4] && r[4].totals) ? r[4] : null, overrides: r[5]
+        parkHist: r[2], teamHist: r[3], ga: (r[4] && r[4].totals) ? r[4] : null, overrides: r[5],
+        sns: (r[6] && r[6].ok !== false) ? r[6] : null
       };
       var now = Date.now();
       opt.setStatus('今週のまとめ（' + md(now - 7 * DAY) + '〜' + md(now) + '）', false);
@@ -80,6 +82,7 @@
       renderTodo(d, now) +
       renderDone(d, now) +
       renderAccess(d.ga) +
+      renderSns(d.sns) +
       renderMisses(d.ga) +
       renderFresh(d) +
       '</div>';
@@ -186,6 +189,28 @@
     }
     body += '<button type="button" class="wk-link" data-go="access">アクセスタブで詳しく見る<span class="msi">chevron_right</span></button>';
     return sec('insights', 'マップの見られ方', '直近7日', body);
+  }
+
+  // SNS・ホームページ（1行ずつ。詳しくは SNS・HP タブ）
+  function renderSns(s) {
+    if (!s) return '';
+    var rows = [];
+    var dd = function (cur, prev, unit) {
+      if (cur == null || prev == null || !num(prev)) return '';
+      var x = num(cur) - num(prev);
+      return '<span class="ac-diff ' + (x > 0 ? 'up' : (x < 0 ? 'down' : '')) + '">（' + (x > 0 ? '+' : '') + fmt(x) + unit + '）</span>';
+    };
+    var ig = s.ig || {};
+    if (ig.ok) rows.push('<li><span class="wk-rt">Instagram</span><span>フォロワー <b class="num">' + fmt(ig.followers) + '</b>人（7日で +' + fmt(ig.newF7) + '人）・表示 ' + fmt((ig.t7 || {}).views) + '回' + dd((ig.t7 || {}).views, (ig.t7p || {}).views, '回') + '</span></li>');
+    else rows.push('<li><span class="wk-rt">Instagram</span><span class="wk-na">' + (ig.error === 'no_token' ? 'まだつながっていません' : (ig.error === 'token_expired' ? 'トークンが切れています' : '読めませんでした')) + '</span></li>');
+    var xw = (s.x && s.x.weeks) || [];
+    if (xw.length) rows.push('<li><span class="wk-rt">X</span><span>フォロワー <b class="num">' + fmt(xw[0].f) + '</b>人' + dd(xw[0].f, (xw[1] || {}).f, '人') + '・表示 ' + fmt(xw[0].imp) + '回（' + md(Date.parse(xw[0].w + 'T00:00:00')) + 'までの週）</span></li>');
+    else rows.push('<li><span class="wk-rt">X</span><span class="wk-na">今週の数字がまだ入っていません</span></li>');
+    var hp = s.hp || {};
+    if (hp.ok) rows.push('<li><span class="wk-rt">ホームページ</span><span>訪問者 <b class="num">' + fmt(hp.totals.u7) + '</b>人' + dd(hp.totals.u7, hp.totals.u7p, '人') + '・表示 ' + fmt(hp.totals.v7) + '回</span></li>');
+    else rows.push('<li><span class="wk-rt">ホームページ</span><span class="wk-na">' + (hp.error === 'no_property' ? 'GA4 がまだ入っていません' : '読めませんでした') + '</span></li>');
+    return sec('campaign', 'SNS・ホームページ', '直近7日', '<ul class="wk-fresh wk-sns">' + rows.join('') + '</ul>' +
+      '<button type="button" class="wk-link" data-go="sns">SNS・HP タブで詳しく見る<span class="msi">chevron_right</span></button>');
   }
 
   // 掲載をお願いする候補（検索で見つからなかったことば）
