@@ -66,7 +66,7 @@ function doGet(e) {
   // アクセス集計（GA4）: Analytics.gs。管理者用ページ用なので合言葉が必要
   if (action === 'analytics') {
     if (p.token !== APPROVE_TOKEN) return _tjson({ ok: false, error: 'token' });
-    return _tjson(typeof analytics_ === 'function' ? analytics_({ fresh: p.fresh === '1' }) : { ok: false, error: 'no_file', message: 'Analytics.gs がありません' });
+    return _tjson(typeof analytics_ === 'function' ? analytics_({ fresh: p.fresh === '1', start: p.start, end: p.end }) : { ok: false, error: 'no_file', message: 'Analytics.gs がありません' });
   }
   // 既定: 承認済みの差分（上書き/新規）を配信 → team-map.js が土台に重ねる
   return _tjson(getTeamOverrides());

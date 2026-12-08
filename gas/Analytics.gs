@@ -5,6 +5,9 @@
  *  - TeamCode.gs の doGet が action=analytics&token=合言葉 でこの analytics_() を呼ぶ
  *  - 合言葉（APPROVE_TOKEN）が合わないときは何も返さない（数字は公開しない）
  *  - 1時間キャッシュする（GA4 API の呼び出し回数を抑える）
+ *  - 期間を選べる（2026-12-08〜）: &start=YYYY-MM-DD&end=YYYY-MM-DD。省略時は昨日までの30日。
+ *    期間を付けたときは totals に期間の合計（u/v/s）と、その直前の同じ長さの期間（up/vp/sp）も入る。
+ *    TeamCode.gs が start/end を渡していない古い版でも、省略時と同じ動きになる
  *
  * 【セットアップ】（詳しくは docs/ACCESS_STATS.md）
  *  1. TeamCode.gs と同じ Apps Script プロジェクトに、このファイルを追加して保存
@@ -19,6 +22,28 @@
 
 var GA_CACHE_KEY = 'ga_summary_v2';
 var GA_CACHE_SEC = 3600;
+var GA_MIN_DATE = '2026-05-25';   // GA4 で計測を始めた日。これより前は数字がない
+var GA_MAX_DAYS = 800;            // 一度に出す日数の上限（日ごとの行がこれを超えないように）
+
+// start/end（YYYY-MM-DD）を確かめて、GA4 に渡す期間にする。おかしい値なら null（＝昨日までの30日）
+function ga_period_(opt, tz) {
+  var re = /^\d{4}-\d{2}-\d{2}$/;
+  var s = String(opt.start || ''), e = String(opt.end || '');
+  if (!re.test(s) || !re.test(e)) return null;
+  var yest = Utilities.formatDate(new Date(Date.now() - 86400000), tz, 'yyyy-MM-dd');
+  if (s < GA_MIN_DATE) s = GA_MIN_DATE;
+  if (e > yest) e = yest;
+  if (s > e) return null;
+  var days = Math.round((Date.parse(e + 'T00:00:00Z') - Date.parse(s + 'T00:00:00Z')) / 86400000) + 1;
+  if (!(days >= 1)) return null;
+  if (days > GA_MAX_DAYS) {
+    s = Utilities.formatDate(new Date(Date.parse(e + 'T00:00:00Z') - (GA_MAX_DAYS - 1) * 86400000), 'UTC', 'yyyy-MM-dd');
+    days = GA_MAX_DAYS;
+  }
+  var ps = Utilities.formatDate(new Date(Date.parse(s + 'T00:00:00Z') - days * 86400000), 'UTC', 'yyyy-MM-dd');
+  var pe = Utilities.formatDate(new Date(Date.parse(s + 'T00:00:00Z') - 86400000), 'UTC', 'yyyy-MM-dd');
+  return { start: s, end: e, days: days, prevStart: ps, prevEnd: pe };
+}
 
 var GA_EVENT_LABELS = {
   team_pin_click: 'チームのピンを開いた',
@@ -78,9 +103,12 @@ var GA_DEVICE_LABELS = { mobile: 'スマホ', desktop: 'パソコン', tablet: '
 
 function analytics_(opt) {
   opt = opt || {};
+  var tz0 = Session.getScriptTimeZone() || 'Asia/Tokyo';
+  var per = ga_period_(opt, tz0);
+  var cacheKey = per ? (GA_CACHE_KEY + '_' + per.start + '_' + per.end) : GA_CACHE_KEY;
   var cache = CacheService.getScriptCache();
   if (!opt.fresh) {
-    var hit = cache.get(GA_CACHE_KEY);
+    var hit = cache.get(cacheKey);
     if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   }
   var pid = PropertiesService.getScriptProperties().getProperty('GA4_PROPERTY_ID');
@@ -90,19 +118,20 @@ function analytics_(opt) {
   var prop = 'properties/' + pid;
 
   try {
-    var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
-    // 1) 日ごと（昨日までの30日）
+    var tz = tz0;
+    var last30 = per ? [{ startDate: per.start, endDate: per.end }] : [{ startDate: '30daysAgo', endDate: 'yesterday' }];
+    // 1) 日ごと（選んだ期間。省略時は昨日までの30日）
     var daily = ga_run_(prop, {
-      dateRanges: [{ startDate: '30daysAgo', endDate: 'yesterday' }],
+      dateRanges: last30,
       dimensions: [{ name: 'date' }],
       metrics: [{ name: 'activeUsers' }, { name: 'screenPageViews' }],
       orderBys: [{ dimension: { dimensionName: 'date' } }],
-      keepEmptyRows: true
+      keepEmptyRows: true, limit: GA_MAX_DAYS + 10
     }).map(function (r) {
       var d = r.d[0];
       return { d: d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8), u: r.m[0], v: r.m[1] };
     });
-    daily = ga_fill_(daily, tz);
+    daily = per ? ga_fillRange_(daily, per.start, per.end) : ga_fill_(daily, tz);
 
     // 2) 直近7日と、その前の7日（訪問者は重複を除いた数なので、日ごとの和ではなく別に集計）
     var tot = ga_run_(prop, {
@@ -117,7 +146,21 @@ function analytics_(opt) {
     tot.forEach(function (r) { byRange[r.d[0]] = r.m; });
     var c = byRange.cur || [0, 0, 0], p = byRange.prev || [0, 0, 0], m = byRange.m30 || [0, 0, 0];
 
-    var last30 = [{ startDate: '30daysAgo', endDate: 'yesterday' }];
+    // 2b) 期間を選んだときは、その期間の合計と、直前の同じ長さの期間
+    var pr = null;
+    if (per) {
+      var prRows = ga_run_(prop, {
+        dateRanges: [
+          { startDate: per.start, endDate: per.end, name: 'sel' },
+          { startDate: per.prevStart, endDate: per.prevEnd, name: 'before' }
+        ],
+        metrics: [{ name: 'activeUsers' }, { name: 'screenPageViews' }, { name: 'sessions' }]
+      });
+      var by2 = {};
+      prRows.forEach(function (r) { by2[r.d[0]] = r.m; });
+      var a = by2.sel || [0, 0, 0], b = by2.before || [0, 0, 0];
+      pr = { u: a[0], v: a[1], s: a[2], up: b[0], vp: b[1], sp: b[2] };
+    }
     // 3) ページ（30日・表示回数）
     var pagesRaw = ga_run_(prop, {
       dateRanges: last30, dimensions: [{ name: 'pagePath' }], metrics: [{ name: 'screenPageViews' }],
@@ -168,11 +211,17 @@ function analytics_(opt) {
       ok: true,
       updated: new Date().toISOString(),
       range: { start: daily.length ? daily[0].d : '', end: daily.length ? daily[daily.length - 1].d : '' },
-      totals: { u7: c[0], v7: c[1], s7: c[2], u7p: p[0], v7p: p[1], s7p: p[2], u30: m[0], v30: m[1], s30: m[2] },
+      totals: (function () {
+        var t = { u7: c[0], v7: c[1], s7: c[2], u7p: p[0], v7p: p[1], s7p: p[2], u30: m[0], v30: m[1], s30: m[2] };
+        if (pr) { for (var k in pr) t[k] = pr[k]; }
+        return t;
+      })(),
+      period: per ? { start: per.start, end: per.end, days: per.days, prevStart: per.prevStart, prevEnd: per.prevEnd } : null,
+      minDate: GA_MIN_DATE,
       daily: daily, pages: pages, channels: channels, devices: devices, events: events, teams: teams,
       growth: growth
     };
-    cache.put(GA_CACHE_KEY, JSON.stringify(out), GA_CACHE_SEC);
+    try { cache.put(cacheKey, JSON.stringify(out), GA_CACHE_SEC); } catch (e) {}   // 100KB を超えるとキャッシュできない（そのまま返す）
     return out;
   } catch (err) {
     var msg = String(err && err.message || err);
@@ -321,6 +370,19 @@ function ga_fill_(rows, tz) {
   return out;
 }
 
+// start〜end の毎日を並べ、欠けている日を 0 で埋める
+function ga_fillRange_(rows, start, end) {
+  var map = {};
+  rows.forEach(function (r) { map[r.d] = r; });
+  var out = [];
+  var t = Date.parse(start + 'T00:00:00Z'), last = Date.parse(end + 'T00:00:00Z');
+  for (; t <= last; t += 86400000) {
+    var d = new Date(t).toISOString().slice(0, 10);
+    out.push(map[d] || { d: d, u: 0, v: 0 });
+  }
+  return out;
+}
+
 function ga_pageLabel_(path) {
   var p = String(path || '').split('?')[0];
   for (var i = 0; i < GA_PAGE_LABELS.length; i++) if (GA_PAGE_LABELS[i][0].test(p)) return GA_PAGE_LABELS[i][1];
@@ -339,4 +401,13 @@ function testAnalytics() {
   var r = analytics_({ fresh: true });
   Logger.log(r.ok ? ('OK: 直近7日の訪問者 ' + r.totals.u7 + '人 / 表示 ' + r.totals.v7 + '回') : ('NG: ' + r.error + ' ' + (r.message || '')));
   if (r.ok && r.growth) Logger.log('growth: ' + JSON.stringify(r.growth));
+}
+
+// 期間を選んだときの動作確認（今年度＝4/1〜昨日）
+function testAnalyticsPeriod() {
+  var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
+  var y = Utilities.formatDate(new Date(Date.now() - 86400000), tz, 'yyyy-MM-dd');
+  var fy = Number(y.slice(0, 4)) - (Number(y.slice(5, 7)) < 4 ? 1 : 0);
+  var r = analytics_({ fresh: true, start: fy + '-04-01', end: y });
+  Logger.log(r.ok ? ('OK: ' + r.period.start + '〜' + r.period.end + '（' + r.period.days + '日）訪問者 ' + r.totals.u + '人 / 表示 ' + r.totals.v + '回 / 日ごと ' + r.daily.length + '行 / 前の同じ長さ ' + r.totals.up + '人') : ('NG: ' + r.error + ' ' + (r.message || '')));
 }

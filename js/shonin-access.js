@@ -5,6 +5,8 @@
  * GA4 の数字（直近7日・30日、日ごとの推移、チームマップの流れ、流入元、市町村ページ、
  * 掲載キット、検索で見つからなかったことば など）を表示する。
  * GAS 側は1時間キャッシュ。「更新」ボタンのときだけ fresh=1 で取り直す。
+ * 期間は 直近30日（既定）／90日／今年度／計測開始から／日付を指定 から選ぶ（&start=&end= を付ける）。
+ * 期間が長いときは、推移を週ごと・月ごとにまとめる。
  *
  * shonin.js から window.ShoninAccess.load({ url, token, fresh, onTokenError, setStatus }) で呼ばれる。
  */
@@ -26,9 +28,36 @@
     api: 'GA4 から数字を取れませんでした。少し時間をおいて「更新」を押してください。'
   };
 
-  var state = { data: null, metric: 'u' };
+  var MIN_DATE = '2026-05-25';   // GA4 で計測を始めた日
+  var state = { data: null, metric: 'u', period: '30', from: '', to: '' };
+  var lastOpt = null;
+
+  function ymd(d) {
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function yesterday() { var d = new Date(); d.setDate(d.getDate() - 1); return ymd(d); }
+
+  // 選んだ期間 → {start, end}（直近30日は null＝GAS の既定）
+  function periodRange() {
+    var y = yesterday();
+    var d = new Date();
+    switch (state.period) {
+      case '90': d.setDate(d.getDate() - 90); return { start: ymd(d), end: y };
+      case 'fy': {
+        var t = new Date(); t.setDate(t.getDate() - 1);
+        var fy = t.getFullYear() - (t.getMonth() < 3 ? 1 : 0);
+        return { start: fy + '-04-01', end: y };
+      }
+      case 'all': return { start: MIN_DATE, end: y };
+      case 'custom':
+        if (state.from && state.to) return { start: state.from, end: state.to };
+        return null;
+      default: return null;
+    }
+  }
 
   function load(opt) {
+    lastOpt = opt;
     var list = document.getElementById('list');
     var base = opt.url;
     if (!base) {
@@ -38,18 +67,22 @@
     }
     opt.setStatus(opt.fresh ? 'GA4 から取り直しています…（30秒ほど）' : '読み込み中…', true);
     var sep = base.indexOf('?') >= 0 ? '&' : '?';
-    var url = base + sep + 'action=analytics&token=' + encodeURIComponent(opt.token) + (opt.fresh ? '&fresh=1' : '');
+    var pr = periodRange();
+    var url = base + sep + 'action=analytics&token=' + encodeURIComponent(opt.token) + (opt.fresh ? '&fresh=1' : '') +
+      (pr ? '&start=' + pr.start + '&end=' + pr.end : '');
+    var myOpt = opt;
     fetch(url)
       .then(function (r) { return r.json(); })
       .then(function (res) {
-        if (opt.isStale && opt.isStale()) return;
+        if ((opt.isStale && opt.isStale()) || myOpt !== lastOpt) return;
         if (!res || res.ok === false) {
           if (res && res.error === 'token') { opt.onTokenError(); return; }
           var code = (res && res.error) || '';
           // 旧GAS（analytics 未対応）は action を無視して別の JSON を返す
           if (res && !code && !res.totals) code = 'no_file';
           opt.setStatus(ERR_MSG[code] || ('取得に失敗しました（' + esc(code || '不明') + '）'), false);
-          list.innerHTML = '';
+          list.innerHTML = renderPicker();
+          bindPicker();
           return;
         }
         if (!res.totals) {
@@ -57,53 +90,174 @@
           list.innerHTML = '';
           return;
         }
+        res.__asked = pr;
         state.data = res;
         opt.setStatus(statusText(res), false);
         list.innerHTML = render(res);
         bind();
       })
       .catch(function (err) {
-        if (opt.isStale && opt.isStale()) return;
+        if ((opt.isStale && opt.isStale()) || myOpt !== lastOpt) return;
         opt.setStatus('通信に失敗しました。更新ボタンで再試行してください。', false);
         console.warn('analytics error', err);
       });
   }
 
   function statusText(d) {
-    var r = d.range || {};
+    var r = d.period || d.range || {};
     var upd = '';
     if (d.updated) {
       var t = new Date(d.updated);
       if (!isNaN(t.getTime())) upd = '（集計 ' + (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + ('0' + t.getMinutes()).slice(-2) + '）';
     }
-    return 'アクセス ' + md(r.start) + '〜' + md(r.end) + ' の30日' + upd;
+    var days = d.period ? d.period.days : (d.daily || []).length;
+    return 'アクセス ' + ymdJ(r.start) + '〜' + ymdJ(r.end) + ' の' + days + '日' + upd;
   }
   function md(iso) {
     var m = String(iso || '').match(/^\d{4}-(\d{2})-(\d{2})$/);
     return m ? (parseInt(m[1], 10) + '/' + parseInt(m[2], 10)) : '';
   }
+  // 年が今年でなければ年も付ける
+  function ymdJ(iso) {
+    var m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return '';
+    var s = parseInt(m[2], 10) + '/' + parseInt(m[3], 10);
+    return (parseInt(m[1], 10) !== new Date().getFullYear()) ? (m[1] + '/' + s) : s;
+  }
+  function periodWord(d) {
+    if (!d.period) return '30日';
+    return d.period.days + '日';
+  }
 
   // ── 描画 ─────────────────────────────────────
   function render(d) {
     var g = d.growth || {};
-    var html = '';
-    html += renderTotals(d.totals || {});
-    html += section('show_chart', '日ごとの推移', '昨日までの30日', renderDaily(d.daily || []));
-    html += section('conversion_path', 'チームマップの流れ', '30日・人数', renderFunnel(g.funnel));
-    html += section('travel_explore', 'どこから来たか', '30日・訪問者',
+    var P = periodWord(d);
+    var html = renderPicker();
+    if (d.__asked && !d.period) {
+      html += '<p class="ac-warn"><span class="msi">warning</span><span>承認ページの GAS が期間の指定にまだ対応していないため、昨日までの30日を表示しています（TeamCode.gs と Analytics.gs を最新版にして「新バージョン」でデプロイすると選べます）。</span></p>';
+    }
+    html += d.period ? renderTotalsPeriod(d.totals || {}, d.period, d.minDate || MIN_DATE) : renderTotals(d.totals || {});
+    html += section('show_chart', '推移', (d.period ? P : '昨日までの30日'), renderDaily(d.daily || []));
+    html += section('conversion_path', 'チームマップの流れ', P + '・人数', renderFunnel(g.funnel));
+    html += section('travel_explore', 'どこから来たか', P + '・訪問者',
       renderBars(g.sources || d.channels || [], '人') + renderVisitors(g.visitors));
-    html += section('description', 'よく見られたページ', '30日・表示回数',
+    html += section('description', 'よく見られたページ', P + '・表示回数',
       renderBars(d.pages || [], '回') + renderCross(g.cross));
-    html += section('location_city', '市町村ページ', '30日・表示回数', renderArea(g.area));
-    html += section('qr_code_2', '掲載キット（チームの方へ）', '30日', renderKit(g.kit));
-    html += section('search_off', '検索で見つからなかったことば', '30日・回数',
+    html += section('location_city', '市町村ページ', P + '・表示回数', renderArea(g.area));
+    html += section('qr_code_2', '掲載キット（チームの方へ）', P, renderKit(g.kit));
+    html += section('search_off', '検索で見つからなかったことば', P + '・回数',
       renderNamed(g.misses, '回', 'GA4 にカスタム定義「検索語（query）」を登録した日（2026/12/8）以降の分から出ます。', 'この期間はありません。'));
-    html += section('groups', 'よく開かれたチーム', '30日・回数',
+    html += section('groups', 'よく開かれたチーム', P + '・回数',
       renderNamed(d.teams, '回', 'GA4 にカスタム定義「チーム名（team_name）」を登録した日（2026/12/8）以降の分から出ます。', 'この期間はありません。'));
-    html += section('touch_app', '使われ方', '30日・回数', renderBars(d.events || [], '回'));
-    html += section('devices', '端末', '30日・訪問者', renderBars(d.devices || [], '人'));
-    html += '<p class="ac-note"><span class="msi">info</span><span>Cookie の利用に同意した人だけを数えています。実際の訪問者はこれより多くなります。数字は1時間ごとにまとめ直します。いますぐ取り直すときは右上の「更新」を押してください。</span></p>';
+    html += section('touch_app', '使われ方', P + '・回数', renderBars(d.events || [], '回'));
+    html += section('devices', '端末', P + '・訪問者', renderBars(d.devices || [], '人'));
+    html += '<p class="ac-note"><span class="msi">info</span><span>Cookie の利用に同意した人だけを数えています。実際の訪問者はこれより多くなります。数字は1時間ごとにまとめ直します。いますぐ取り直すときは右上の「更新」を押してください。計測を始めたのは 2026年5月25日で、それより前の数字はありません。</span></p>';
     return html;
+  }
+
+  var PERIODS = [['30', '直近30日'], ['90', '直近90日'], ['fy', '今年度'], ['all', '計測開始から'], ['custom', '日付を指定']];
+
+  function renderPicker() {
+    var btns = PERIODS.map(function (p) {
+      return '<button type="button" data-period="' + p[0] + '" aria-pressed="' + (state.period === p[0]) + '">' + p[1] + '</button>';
+    }).join('');
+    var y = yesterday();
+    var custom = state.period === 'custom'
+      ? '<div class="ac-custom"><label>から <input type="date" id="ac-from" min="' + MIN_DATE + '" max="' + y + '" value="' + esc(state.from) + '"></label>' +
+        '<label>まで <input type="date" id="ac-to" min="' + MIN_DATE + '" max="' + y + '" value="' + esc(state.to) + '"></label>' +
+        '<button type="button" class="ac-go" id="ac-go">表示</button></div>'
+      : '';
+    return '<div class="ac-period"><div class="ac-seg ac-pseg" role="group" aria-label="期間">' + btns + '</div>' + custom + '</div>';
+  }
+
+  function bindPicker() {
+    document.querySelectorAll('#list .ac-pseg button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var p = b.dataset.period;
+        if (p === state.period && p !== 'custom') return;
+        state.period = p;
+        if (p === 'custom') {
+          if (!state.from) { var d = new Date(); d.setDate(d.getDate() - 14); state.from = ymd(d) < MIN_DATE ? MIN_DATE : ymd(d); }
+          if (!state.to) state.to = yesterday();
+          // 日付を選ぶ欄だけ出す（まだ読み込まない）
+          var box = document.querySelector('#list .ac-period');
+          if (box) { box.outerHTML = renderPicker(); bindPicker(); }
+          return;
+        }
+        reload();
+      });
+    });
+    var go = document.getElementById('ac-go');
+    if (go) go.addEventListener('click', function () {
+      var f = (document.getElementById('ac-from') || {}).value || '';
+      var t = (document.getElementById('ac-to') || {}).value || '';
+      if (!f || !t) { alert('はじめの日と終わりの日を選んでください。'); return; }
+      if (f > t) { var x = f; f = t; t = x; }
+      state.from = f; state.to = t;
+      reload();
+    });
+  }
+
+  function reload() {
+    if (!lastOpt) return;
+    document.querySelectorAll('#list .ac-pseg button').forEach(function (b) {
+      b.setAttribute('aria-pressed', String(b.dataset.period === state.period));
+    });
+    var o = {}; for (var k in lastOpt) o[k] = lastOpt[k];
+    o.fresh = false;
+    load(o);
+  }
+
+  function renderTotalsPeriod(t, per, minDate) {
+    var canCompare = per.prevStart >= minDate;
+    var diffLine = function (cur, prev, unit) {
+      if (!canCompare) return '';
+      var df = (cur || 0) - (prev || 0);
+      var cls = df > 0 ? 'up' : (df < 0 ? 'down' : '');
+      var txt = df === 0 ? '前の' + per.days + '日と同じ' : ('前の' + per.days + '日より ' + (df > 0 ? '+' : '−') + fmt(Math.abs(df)) + unit);
+      return '<span class="ac-diff ' + cls + '">' + txt + '</span>';
+    };
+    return '<div class="ac-totals">' +
+      '<div class="ac-t ac-t-main"><span class="ac-tl">訪問者（' + per.days + '日）</span><b class="num">' + fmt(t.u) + '<small>人</small></b>' + diffLine(t.u, t.up, '人') + '</div>' +
+      '<div class="ac-t"><span class="ac-tl">表示（' + per.days + '日）</span><b class="num">' + fmt(t.v) + '<small>回</small></b>' + diffLine(t.v, t.vp, '回') + '</div>' +
+      '<div class="ac-t"><span class="ac-tl">訪問（' + per.days + '日）</span><b class="num">' + fmt(t.s) + '<small>回</small></b>' + diffLine(t.s, t.sp, '回') + '</div>' +
+    '</div>' +
+    (canCompare ? '' : '<p class="ac-hint ac-hint-top">直前の同じ長さの期間（' + ymdJ(per.prevStart) + '〜）には計測を始める前の日が入るため、増減は出していません。</p>');
+  }
+
+  // 期間が長いときは週ごと（月曜はじまり）・月ごとに足し合わせる
+  function bucket(daily) {
+    var n = daily.length;
+    var unit = n > 400 ? 'month' : (n > 92 ? 'week' : 'day');
+    if (unit === 'day') return { unit: unit, rows: daily.map(function (r) { return { d: r.d, label: md(r.d), u: r.u || 0, v: r.v || 0 }; }) };
+    var out = [], cur = null;
+    daily.forEach(function (r) {
+      var key;
+      if (unit === 'month') key = r.d.slice(0, 7);
+      else {
+        var dt = new Date(r.d + 'T00:00:00');
+        var back = (dt.getDay() + 6) % 7;   // 月曜まで戻る日数
+        dt.setDate(dt.getDate() - back);
+        key = ymd(dt);
+      }
+      if (!cur || cur.key !== key) {
+        cur = { key: key, d: r.d, u: 0, v: 0, n: 0 };
+        cur.label = unit === 'month' ? (parseInt(key.slice(5, 7), 10) + '月') : (md(r.d) + '〜');
+        out.push(cur);
+      }
+      cur.u += r.u || 0; cur.v += r.v || 0; cur.n++;
+      cur.last = r.d;
+    });
+    // 日数が足りない週・月（期間のはじめと終わり）に印を付ける
+    out.forEach(function (b) {
+      if (unit === 'week') b.part = b.n < 7;
+      else {
+        var y = +b.key.slice(0, 4), m = +b.key.slice(5, 7);
+        b.part = b.n < new Date(y, m, 0).getDate();
+      }
+    });
+    return { unit: unit, rows: out };
   }
 
   function section(icon, title, sub, body) {
@@ -126,8 +280,11 @@
     '</div>';
   }
 
-  function renderDaily(daily) {
-    if (!daily.length) return empty('データがありません。');
+  function renderDaily(daily0) {
+    if (!daily0.length) return empty('データがありません。');
+    var bk = bucket(daily0);
+    if (bk.unit !== 'day') return renderBucketed(bk);
+    var daily = daily0;
     var key = state.metric;
     var max = 1;
     daily.forEach(function (r) { if ((r[key] || 0) > max) max = r[key]; });
@@ -143,7 +300,7 @@
         '<title>' + md(r.d) + '（' + '日月火水木金土'.charAt(dow) + '）' + fmt(v) + (key === 'u' ? '人' : '回') + '</title></rect>';
     }).join('');
     var axis = '<line class="ac-axis" x1="' + pad + '" y1="' + H + '" x2="' + W + '" y2="' + H + '"/>';
-    var seg = '<div class="ac-seg" role="group" aria-label="表示する数">' +
+    var seg = '<div class="ac-seg ac-mseg" role="group" aria-label="表示する数">' +
       '<button type="button" data-metric="u" aria-pressed="' + (key === 'u') + '">訪問者</button>' +
       '<button type="button" data-metric="v" aria-pressed="' + (key === 'v') + '">表示回数</button></div>';
     var rows = daily.slice().reverse().map(function (r) {
@@ -157,6 +314,37 @@
       '<p class="ac-dates"><span>' + md(daily[0].d) + '</span><span>' + md(daily[n - 1].d) + '</span></p>' +
       '<p class="ac-legend"><i class="sw"></i>平日 <i class="sw we"></i>土日</p>' +
       '<details class="ac-table"><summary>表で見る</summary><table><thead><tr><th>日付</th><th>訪問者</th><th>表示</th></tr></thead><tbody>' + rows + '</tbody></table></details>';
+  }
+
+  function renderBucketed(bk) {
+    var key = state.metric, rows = bk.rows, n = rows.length;
+    var max = 1;
+    rows.forEach(function (r) { if ((r[key] || 0) > max) max = r[key]; });
+    var W = 600, H = 150, bw = W / n;
+    var unitWord = bk.unit === 'month' ? '月' : '週';
+    var bars = rows.map(function (r, i) {
+      var v = r[key] || 0, h = Math.round((v / max) * (H - 4));
+      var span = bk.unit === 'month' ? r.label : (md(r.d) + '〜' + md(r.last));
+      return '<rect class="ac-bar' + (r.part ? ' part' : '') + '" x="' + (i * bw + 1).toFixed(1) + '" y="' + (H - h) + '" width="' + Math.max(bw - 2, 1).toFixed(1) + '" height="' + Math.max(h, v ? 1 : 0) + '">' +
+        '<title>' + span + ' ' + fmt(v) + (key === 'u' ? '人' : '回') + (r.part ? '（' + r.n + '日分）' : '') + '</title></rect>';
+    }).join('');
+    var hasPart = rows.some(function (r) { return r.part; });
+    var seg = '<div class="ac-seg ac-mseg" role="group" aria-label="表示する数">' +
+      '<button type="button" data-metric="u" aria-pressed="' + (key === 'u') + '">訪問者</button>' +
+      '<button type="button" data-metric="v" aria-pressed="' + (key === 'v') + '">表示回数</button></div>';
+    var tr = rows.slice().reverse().map(function (r) {
+      var span = bk.unit === 'month' ? (r.key.slice(0, 4) + '年' + r.label) : (md(r.d) + '〜' + md(r.last));
+      return '<tr><td>' + span + (r.part ? '<small class="muted">（' + r.n + '日分）</small>' : '') + '</td><td class="num">' + fmt(r.u) + '</td><td class="num">' + fmt(r.v) + '</td></tr>';
+    }).join('');
+    return seg +
+      '<p class="ac-cap">' + unitWord + 'ごとの合計。いちばん多い' + unitWord + ' ' + fmt(max) + (key === 'u' ? '人' : '回') + '</p>' +
+      '<svg class="ac-chart" viewBox="0 0 ' + W + ' ' + (H + 2) + '" preserveAspectRatio="none" role="img" aria-label="' + unitWord + 'ごとの' + (key === 'u' ? '訪問者' : '表示回数') + '">' +
+        '<line class="ac-axis" x1="0" y1="' + H + '" x2="' + W + '" y2="' + H + '"/>' + bars +
+      '</svg>' +
+      '<p class="ac-dates"><span>' + (bk.unit === 'month' ? rows[0].label : md(rows[0].d)) + '</span><span>' + (bk.unit === 'month' ? rows[n - 1].label : md(rows[n - 1].last)) + '</span></p>' +
+      (hasPart ? '<p class="ac-legend"><i class="sw"></i>' + unitWord + 'まるごと <i class="sw part"></i>日数が足りない' + unitWord + '（期間のはじめ・終わり）</p>' : '') +
+      (key === 'u' ? '<p class="ac-hint">訪問者は日ごとの人数を足したものです（同じ人が別の日に来ると2人と数えます）。</p>' : '') +
+      '<details class="ac-table"><summary>表で見る</summary><table><thead><tr><th>' + unitWord + '</th><th>訪問者</th><th>表示</th></tr></thead><tbody>' + tr + '</tbody></table></details>';
   }
 
   function renderBars(list, unit) {
@@ -219,7 +407,8 @@
   function empty(msg) { return '<p class="ac-empty">' + esc(msg) + '</p>'; }
 
   function bind() {
-    document.querySelectorAll('#list .ac-seg button').forEach(function (b) {
+    bindPicker();
+    document.querySelectorAll('#list .ac-mseg button').forEach(function (b) {
       b.addEventListener('click', function () {
         if (!state.data || state.metric === b.dataset.metric) return;
         state.metric = b.dataset.metric;
