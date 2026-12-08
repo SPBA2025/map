@@ -156,7 +156,79 @@
   .tc-submitter a{color:var(--action);font-weight:600}
   .tc-logo{width:40px;height:40px;border-radius:8px;object-fit:cover;border:1px solid var(--border);flex-shrink:0;background:var(--surface-2)}
 
+  /* ── アクセス（GA4 の数字） ── */
+  .num{font-variant-numeric:tabular-nums}
+  .ac-totals{display:flex;flex-wrap:wrap;background:var(--surface-1);border:1px solid var(--border);border-radius:14px;margin-bottom:18px;overflow:hidden}
+  .ac-t{flex:1 1 180px;display:flex;flex-direction:column;gap:2px;padding:14px 16px;border-left:1px solid var(--border)}
+  .ac-t:first-child{border-left:none}
+  .ac-t-main{border-top:3px solid var(--spba-navy)}
+  .ac-tl{font-size:12px;font-weight:600;color:var(--ink-3)}
+  .ac-t b{font-size:28px;font-weight:800;line-height:1.15;color:var(--spba-navy)}
+  .ac-t b small{font-size:13px;font-weight:700;margin-left:2px}
+  .ac-diff{font-size:12px;color:var(--ink-3)}
+  .ac-diff.up{color:var(--green);font-weight:700}
+  .ac-diff.down{color:var(--spba-red);font-weight:700}
+  .ac-sec{border-top:1px solid var(--border);padding:16px 2px 18px}
+  .ac-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:15px;font-weight:800;margin:0 0 12px;color:var(--ink)}
+  .ac-h .msi{font-size:19px;color:var(--spba-navy)}
+  .ac-sub{font-size:12px;font-weight:500;color:var(--ink-3);margin-left:4px}
+  .ac-bars,.ac-funnel{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px}
+  .ac-bars li,.ac-funnel li{display:grid;grid-template-columns:minmax(0,12.5em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px;line-height:1.4}
+  .ac-funnel li{grid-template-columns:22px minmax(0,11em) minmax(0,1fr) auto}
+  .ac-bn{color:var(--ink-2);overflow-wrap:anywhere}
+  .ac-bt{height:12px;background:var(--surface-2);border-radius:3px;overflow:hidden}
+  .ac-bt i{display:block;height:100%;background:var(--spba-navy);border-radius:3px}
+  .ac-bv{font-weight:700;color:var(--ink);white-space:nowrap;text-align:right;min-width:4.5em}
+  .ac-bv small{font-weight:500;color:var(--ink-3);margin-left:2px}
+  .ac-funnel .ac-bv{min-width:7em}
+  .ac-fs{width:22px;height:22px;border-radius:50%;background:var(--spba-navy);color:var(--spba-cream);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
+  .ac-hint{font-size:12px;color:var(--ink-3);margin:10px 0 0;line-height:1.6}
+  .ac-hint b{color:var(--ink-2)}
+  .ac-big{font-size:13px;color:var(--ink-3);margin:0 0 8px}
+  .ac-big b{font-size:18px;color:var(--spba-navy)}
+  .ac-empty{font-size:13px;color:var(--ink-3);margin:0;padding:4px 0}
+  .ac-split{margin-top:14px}
+  .ac-split-bar{height:12px;border-radius:3px;background:var(--spba-orange);overflow:hidden}
+  .ac-split-bar i{display:block;height:100%;background:var(--spba-navy)}
+  .ac-split p{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--ink-3);margin:6px 0 0}
+  .ac-split p span:first-child::before,.ac-split p span:last-child::before{content:"";display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle;background:var(--spba-navy)}
+  .ac-split p span:last-child::before{background:var(--spba-orange)}
+  .ac-split b{color:var(--ink-2)}
+  .ac-kv{display:flex;flex-wrap:wrap;gap:6px 22px;margin:0 0 12px}
+  .ac-kv div{display:flex;gap:8px;align-items:baseline;font-size:13px}
+  .ac-kv dt{color:var(--ink-3)}
+  .ac-kv dd{margin:0;font-weight:700;color:var(--ink)}
+  .ac-seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-bottom:8px;background:var(--surface-1)}
+  .ac-seg button{font:inherit;font-size:12px;font-weight:700;border:0;background:transparent;color:var(--ink-3);padding:6px 12px;cursor:pointer}
+  .ac-seg button+button{border-left:1px solid var(--border)}
+  .ac-seg button[aria-pressed="true"]{background:var(--spba-navy);color:var(--spba-cream)}
+  .ac-chart{display:block;width:100%;height:150px}
+  .ac-cap{font-size:11px;color:var(--ink-3);margin:0 0 2px}
+  .ac-dates{display:flex;justify-content:space-between;font-size:11px;color:var(--ink-3);margin:2px 0 0}
+  .ac-bar{fill:var(--spba-navy)}
+  .ac-bar.we{fill:#6f7f9f}
+  .ac-axis{stroke:var(--border);stroke-width:1}
+  .ac-legend{font-size:11px;color:var(--ink-3);margin:4px 0 0;display:flex;align-items:center;gap:6px}
+  .ac-legend .sw{display:inline-block;width:10px;height:10px;border-radius:2px;background:var(--spba-navy)}
+  .ac-legend .sw.we{background:#6f7f9f;margin-left:8px}
+  .ac-table{margin-top:10px;font-size:13px}
+  .ac-table summary{cursor:pointer;color:var(--action);font-weight:600;font-size:12px}
+  .ac-table table{border-collapse:collapse;margin-top:8px;width:100%;max-width:340px}
+  .ac-table th,.ac-table td{padding:4px 10px;border-bottom:1px solid var(--border);text-align:right}
+  .ac-table th:first-child,.ac-table td:first-child{text-align:left}
+  .ac-table th{font-size:12px;color:var(--ink-3);font-weight:600}
+  .ac-note{display:flex;gap:6px;font-size:12px;color:var(--ink-3);background:var(--surface-2);border-radius:8px;padding:10px 12px;margin:6px 0 0;line-height:1.6}
+  .ac-note .msi{font-size:16px;flex-shrink:0;margin-top:1px}
+
   @media (max-width:560px){
+    .ac-bars li{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) auto}
+    .ac-funnel li{grid-template-columns:22px minmax(0,7.5em) minmax(0,1fr) auto}
+    .ac-t{flex:1 1 0;min-width:0;padding:10px 10px 12px}
+    .ac-tl{font-size:11px;line-height:1.35}
+    .ac-t b{font-size:22px}
+    .ac-t b small{font-size:11px}
+    .ac-diff{font-size:11px;line-height:1.4}
+    .ac-chart{height:120px}
     #admin-header .ah-title{font-size:14px}
     .pc-name{font-size:16px}
     .pc-photo{width:72px;height:72px}
@@ -192,6 +264,7 @@
   <div id="tabbar">
     <button type="button" class="tab on" data-tab="park"><span class="msi">park</span>公園</button>
     <button type="button" class="tab" data-tab="team"><span class="msi">groups</span>チーム</button>
+    <button type="button" class="tab" data-tab="access"><span class="msi">insights</span>アクセス</button>
   </div>
 
   <!-- 表示切替（承認待ち / 履歴） -->
@@ -218,6 +291,7 @@
 <div id="lightbox"><img src="" alt="拡大写真"></div>
 
 <script src="data/saitama-muni.js?v=20260618"></script>
-<script src="js/shonin.js?v=20260721b"></script>
+<script src="js/shonin-access.js?v=20261208"></script>
+<script src="js/shonin.js?v=20261208"></script>
 </body>
 </html>
