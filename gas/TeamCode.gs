@@ -420,11 +420,18 @@ function onFormSubmit(e) {
     const vals = (e && e.values) ? e.values : [];
     const name = _str(_cell(vals, c.name));
     if (!name) return;
+    // 事務局の自動調査（定期タスク）からの送信は通知しない。承認ページには今までどおり出る
+    if (isAutoSurvey_(_cell(vals, c.submitter))) return;
     const shubetsuRaw = String(_cell(vals, c.shubetsu) || '');
     const type = (shubetsuRaw.indexOf('新規') >= 0 || shubetsuRaw.indexOf('追加') >= 0) ? '新規チーム' : '情報修正';
     const city = _str(_cell(vals, c.city));
     notifyTeamsTeam_(name, type, city, vals, c);
   } catch (err) { console.warn('onFormSubmit(team)', err); }
+}
+
+// 提供者が「事務局 自動調査」など自動調査の送信かどうか
+function isAutoSurvey_(submitter) {
+  return String(submitter == null ? '' : submitter).indexOf('自動調査') >= 0;
 }
 
 function notifyTeamsTeam_(name, type, city, vals, c) {
