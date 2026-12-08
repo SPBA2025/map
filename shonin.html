@@ -35,6 +35,7 @@
   #admin-header .ah-refresh{display:inline-flex;align-items:center;gap:5px;background:rgba(255,255,255,0.12);color:var(--spba-cream);border:1px solid rgba(255,255,255,0.22);border-radius:999px;padding:7px 13px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;transition:background-color .15s}
   #admin-header .ah-refresh:hover{background:rgba(255,255,255,0.22)}
   #admin-header .ah-refresh .msi{font-size:16px}
+  #admin-header .ah-refresh{white-space:nowrap;flex-shrink:0}
 
   /* ── メイン ── */
   #admin-main{flex:1;width:100%;max-width:760px;margin:0 auto;padding:16px 14px 48px}
@@ -232,7 +233,38 @@
   .ac-note{display:flex;gap:6px;font-size:12px;color:var(--ink-3);background:var(--surface-2);border-radius:8px;padding:10px 12px;margin:6px 0 0;line-height:1.6}
   .ac-note .msi{font-size:16px;flex-shrink:0;margin-top:1px}
 
+  /* 今週タブ */
+  .wk-sec:first-child{border-top:none;padding-top:4px}
+  .wk-todo,.wk-fresh{list-style:none;margin:0;padding:0}
+  .wk-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--border);font-size:14px}
+  .wk-row:first-child{border-top:1px solid var(--border)}
+  .wk-row>.msi{font-size:20px;color:var(--spba-navy)}
+  .wk-rt{display:flex;flex-direction:column;gap:1px;font-weight:700;color:var(--ink)}
+  .wk-rt small{font-size:12px;font-weight:500;color:var(--ink-3)}
+  .wk-rv{text-align:right;white-space:nowrap;color:var(--ink-2);font-size:13px}
+  .wk-rv b{font-size:22px;font-weight:800;color:var(--spba-navy);margin-right:2px}
+  .wk-rv em{display:block;font-style:normal;font-size:12px;font-weight:700;color:var(--spba-red)}
+  .wk-go,.wk-link{font:inherit;font-size:12px;font-weight:700;color:var(--action);background:none;border:1px solid var(--border);border-radius:8px;padding:6px 6px 6px 10px;cursor:pointer;display:inline-flex;align-items:center;gap:0}
+  .wk-go .msi,.wk-link .msi{font-size:18px}
+  .wk-link{margin-top:12px;border:0;padding:0}
+  .wk-lead{font-size:13px;color:var(--ink-2);margin:16px 0 6px}
+  .wk-table{border-collapse:collapse;width:100%;font-size:13px}
+  .wk-table td,.wk-table th{padding:7px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
+  .wk-table td small{display:block;font-size:11px;color:var(--ink-3)}
+  .wk-k{width:4em;color:var(--ink-3);white-space:nowrap}
+  .wk-d{width:4em;text-align:right!important;font-weight:700;color:var(--spba-red);white-space:nowrap}
+  .wk-num{max-width:320px}
+  .wk-num th{font-size:12px;color:var(--ink-3);font-weight:600}
+  .wk-num td+td,.wk-num th+th{text-align:right}
+  .wk-fresh li{display:grid;grid-template-columns:4em minmax(0,1fr);gap:10px;font-size:13px;color:var(--ink-2);padding:6px 0}
+  .wk-fresh .wk-rt{color:var(--ink-3);font-weight:600}
+  .wk-fresh b{color:var(--spba-navy);font-size:16px}
   @media (max-width:560px){
+    #tabbar{gap:6px}
+    #tabbar .tab{flex-direction:column;gap:2px;font-size:12px;padding:7px 2px;white-space:nowrap}
+    #tabbar .tab .msi{font-size:20px}
+    .wk-row{grid-template-columns:20px minmax(0,1fr) auto;row-gap:6px}
+    .wk-go{grid-column:2 / -1;justify-self:start}
     .ac-bars li{grid-template-columns:minmax(0,8.5em) minmax(0,1fr) auto}
     .ac-funnel li{grid-template-columns:22px minmax(0,7.5em) minmax(0,1fr) auto}
     .ac-t{flex:1 1 0;min-width:0;padding:10px 10px 12px}
@@ -274,7 +306,8 @@
 
   <!-- タブ（公園 / チーム） -->
   <div id="tabbar">
-    <button type="button" class="tab on" data-tab="park"><span class="msi">park</span>公園</button>
+    <button type="button" class="tab on" data-tab="week"><span class="msi">today</span>今週</button>
+    <button type="button" class="tab" data-tab="park"><span class="msi">park</span>公園</button>
     <button type="button" class="tab" data-tab="team"><span class="msi">groups</span>チーム</button>
     <button type="button" class="tab" data-tab="access"><span class="msi">insights</span>アクセス</button>
   </div>
@@ -304,6 +337,7 @@
 
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="js/shonin-access.js?v=20261208b"></script>
-<script src="js/shonin.js?v=20261208"></script>
+<script src="js/shonin-week.js?v=20261208"></script>
+<script src="js/shonin.js?v=20261208c"></script>
 </body>
 </html>

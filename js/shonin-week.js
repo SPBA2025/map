@@ -1,0 +1,228 @@
+/**
+ * 承認ページ「今週」タブ — shonin-week.js
+ *
+ * 事務局がページを開いたら最初に見る1画面。いまある受け口だけを読んでまとめる（GAS の変更なし）。
+ *  - 対応が必要なこと … 公園 adminList / チーム adminTeamList（7日以上待っているものを一覧）
+ *  - この7日にしたこと … 公園 adminHistory / チーム adminTeamHistory
+ *  - マップの見られ方 … チーム GAS action=analytics（直近7日とその前の7日）
+ *  - 掲載をお願いする候補 … analytics の「検索で見つからなかったことば」
+ *  - これまでの更新 … チーム GAS 既定の GET（承認済みの差分）と公園の承認履歴
+ * どれかが読めなくても、ほかの欄は表示する。
+ *
+ * shonin.js から window.ShoninWeek.load({ parkUrl, teamUrl, token, fresh, onTokenError, setStatus, isStale, goTab }) で呼ぶ。
+ */
+(function () {
+  'use strict';
+
+  var DAY = 86400000;
+  var WAIT_DAYS = 7;      // これ以上待っている承認待ちを「放置」として出す
+  var lastOpt = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
+    });
+  }
+  function fmt(n) { return (Number(n) || 0).toLocaleString('ja-JP'); }
+  function md(ms) { var d = new Date(ms); return (d.getMonth() + 1) + '/' + d.getDate(); }
+  function ymdJ(ms) {
+    var d = new Date(ms);
+    var s = (d.getMonth() + 1) + '/' + d.getDate();
+    return d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '/' + s : s;
+  }
+  function num(v) { var n = Number(v); return isNaN(n) ? 0 : n; }
+
+  // 失敗しても止めない fetch（{ok:false} や通信失敗は null。合言葉違いは 'token'）
+  function getJson(url) {
+    return fetch(url)
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j && j.ok === false && j.error === 'token') return 'token';
+        return (j && j.ok !== false) ? j : null;
+      })
+      .catch(function () { return null; });
+  }
+  function withQ(base, q) { return base + (base.indexOf('?') >= 0 ? '&' : '?') + q; }
+
+  function load(opt) {
+    lastOpt = opt;
+    var my = opt;
+    var list = document.getElementById('list');
+    opt.setStatus('今週のまとめを読み込み中…', true);
+    var t = 'token=' + encodeURIComponent(opt.token);
+    var team = opt.teamUrl;
+    var jobs = [
+      opt.parkUrl ? getJson(withQ(opt.parkUrl, 'action=adminList&' + t)) : Promise.resolve(null),
+      team ? getJson(withQ(team, 'action=adminTeamList&' + t)) : Promise.resolve(null),
+      opt.parkUrl ? getJson(withQ(opt.parkUrl, 'action=adminHistory&' + t)) : Promise.resolve(null),
+      team ? getJson(withQ(team, 'action=adminTeamHistory&' + t)) : Promise.resolve(null),
+      team ? getJson(withQ(team, 'action=analytics&' + t + (opt.fresh ? '&fresh=1' : ''))) : Promise.resolve(null),
+      team ? getJson(team) : Promise.resolve(null)
+    ];
+    Promise.all(jobs).then(function (r) {
+      if ((opt.isStale && opt.isStale()) || my !== lastOpt) return;
+      if (r.indexOf('token') >= 0) { opt.onTokenError(); return; }
+      var d = {
+        parkPending: r[0] && r[0].items, teamPending: r[1] && r[1].items,
+        parkHist: r[2], teamHist: r[3], ga: (r[4] && r[4].totals) ? r[4] : null, overrides: r[5]
+      };
+      var now = Date.now();
+      opt.setStatus('今週のまとめ（' + md(now - 7 * DAY) + '〜' + md(now) + '）', false);
+      var ic = document.querySelector('#status-bar .msi'); if (ic) ic.textContent = 'today';
+      list.innerHTML = render(d, now);
+      bind(opt);
+    });
+  }
+
+  // ── 描画 ─────────────────────────────────────
+  function render(d, now) {
+    return '<div class="wk">' +
+      renderTodo(d, now) +
+      renderDone(d, now) +
+      renderAccess(d.ga) +
+      renderMisses(d.ga) +
+      renderFresh(d) +
+      '</div>';
+  }
+
+  function sec(icon, title, sub, body) {
+    return '<section class="ac-sec wk-sec"><h3 class="ac-h"><span class="msi">' + icon + '</span>' + esc(title) +
+      (sub ? '<span class="ac-sub">' + sub + '</span>' : '') + '</h3>' + body + '</section>';
+  }
+  function cannot(what) { return '<p class="ac-empty">' + esc(what) + 'を読めませんでした。右上の「更新」で読み直してください。</p>'; }
+
+  // 対応が必要なこと
+  function renderTodo(d, now) {
+    var waits = [];
+    var body = '<ul class="wk-todo">';
+    if (d.parkPending) {
+      var pOld = 0;
+      d.parkPending.forEach(function (p) {
+        var first = Math.min.apply(null, (p.tsList || []).map(num).filter(Boolean).concat([now]));
+        var days = Math.floor((now - first) / DAY);
+        if (days >= WAIT_DAYS) { pOld++; waits.push({ kind: '公園', name: p.name, sub: p.update ? '更新報告' : '新しい公園', days: days }); }
+      });
+      body += todoRow('park', 'park', '公園の承認待ち', d.parkPending.length, pOld, '');
+    } else body += '<li class="wk-row"><span class="msi">park</span><span class="wk-rt">公園の承認待ち</span><span class="wk-rv">—</span></li>';
+    if (d.teamPending) {
+      var tOld = 0, auto = 0;
+      d.teamPending.forEach(function (p) {
+        var isAuto = String(p.submitter || '').indexOf('自動調査') >= 0;
+        if (isAuto) auto++;
+        var days = Math.floor((now - num(p.ts)) / DAY);
+        if (num(p.ts) && days >= WAIT_DAYS) { tOld++; waits.push({ kind: 'チーム', name: p.name, sub: (p.city ? p.city + '・' : '') + (isAuto ? '自動調査' : '情報提供'), days: days }); }
+      });
+      var people = d.teamPending.length - auto;
+      var split = d.teamPending.length ? '人から ' + people + '件・自動調査 ' + auto + '件' : '';
+      body += todoRow('team', 'groups', 'チームの承認待ち', d.teamPending.length, tOld, split);
+    } else body += '<li class="wk-row"><span class="msi">groups</span><span class="wk-rt">チームの承認待ち</span><span class="wk-rv">—</span></li>';
+    body += '</ul>';
+
+    if (!d.parkPending || !d.teamPending) body += cannot(!d.parkPending && !d.teamPending ? '承認待ち' : (!d.parkPending ? '公園の承認待ち' : 'チームの承認待ち'));
+
+    if (waits.length) {
+      waits.sort(function (a, b) { return b.days - a.days; });
+      var max = 10;
+      body += '<p class="wk-lead"><b>' + WAIT_DAYS + '日以上</b>待っているもの（古い順）</p><table class="wk-table"><tbody>' +
+        waits.slice(0, max).map(function (w) {
+          return '<tr><td class="wk-k">' + w.kind + '</td><td>' + esc(w.name) + '<small>' + esc(w.sub) + '</small></td><td class="wk-d">' + w.days + '日</td></tr>';
+        }).join('') + '</tbody></table>' +
+        (waits.length > max ? '<p class="ac-hint">ほか ' + (waits.length - max) + '件。各タブで確認できます。</p>' : '');
+    } else if (d.parkPending && d.teamPending) {
+      body += '<p class="ac-hint">' + WAIT_DAYS + '日以上待っているものはありません。</p>';
+    }
+    return sec('task_alt', '対応が必要なこと', '', body);
+  }
+  function todoRow(tab, icon, label, n, old, split) {
+    return '<li class="wk-row"><span class="msi">' + icon + '</span><span class="wk-rt">' + label +
+      (split ? '<small>' + esc(split) + '</small>' : '') + '</span>' +
+      '<span class="wk-rv"><b class="num">' + fmt(n) + '</b>件' + (old ? '<em>うち' + old + '件が' + WAIT_DAYS + '日以上</em>' : '') + '</span>' +
+      '<button type="button" class="wk-go" data-go="' + tab + '">開く<span class="msi">chevron_right</span></button></li>';
+  }
+
+  // この7日にしたこと
+  function renderDone(d, now) {
+    var from = now - 7 * DAY;
+    var inWeek = function (ms) { var n = num(ms); return n >= from && n <= now; };
+    var cnt = function (arr, key) { return (arr || []).filter(function (x) { return inWeek(x[key]); }).length; };
+    if (!d.parkHist && !d.teamHist) return sec('history', 'この7日にしたこと', '', cannot('承認の履歴'));
+    var rows = [];
+    if (d.parkHist) rows.push(['公園', cnt(d.parkHist.approved, 'approvedAt'), cnt(d.parkHist.rejected, 'rejectedAt')]);
+    if (d.teamHist) rows.push(['チーム', cnt(d.teamHist.approved, 'when'), cnt(d.teamHist.rejected, 'rejectedAt')]);
+    var body = '<table class="wk-table wk-num"><thead><tr><th></th><th>承認</th><th>却下</th></tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr><td>' + r[0] + '</td><td>' + fmt(r[1]) + '件</td><td>' + fmt(r[2]) + '件</td></tr>'; }).join('') +
+      '</tbody></table>';
+    if (!d.parkHist || !d.teamHist) body += cannot(!d.parkHist ? '公園の履歴' : 'チームの履歴');
+    return sec('history', 'この7日にしたこと', '', body);
+  }
+
+  // マップの見られ方（直近7日）
+  function renderAccess(ga) {
+    if (!ga) return sec('insights', 'マップの見られ方', '直近7日', cannot('アクセスの数字'));
+    var t = ga.totals || {};
+    var diff = function (cur, prev, unit) {
+      cur = num(cur); prev = num(prev);
+      if (!prev) return '<span class="ac-diff">前の7日 —</span>';
+      var dd = cur - prev, pct = Math.round(dd / prev * 100);
+      var cls = dd > 0 ? 'up' : (dd < 0 ? 'down' : '');
+      return '<span class="ac-diff ' + cls + '">前の7日より ' + (dd > 0 ? '+' : '') + fmt(dd) + unit + '（' + (pct > 0 ? '+' : '') + pct + '%）</span>';
+    };
+    var body = '<div class="ac-totals">' +
+      '<div class="ac-t ac-t-main"><span class="ac-tl">訪問者</span><b class="num">' + fmt(t.u7) + '<small>人</small></b>' + diff(t.u7, t.u7p, '人') + '</div>' +
+      '<div class="ac-t"><span class="ac-tl">ページの表示</span><b class="num">' + fmt(t.v7) + '<small>回</small></b>' + diff(t.v7, t.v7p, '回') + '</div>' +
+      '</div>';
+    var pages = (ga.pages || []).slice(0, 3);
+    if (pages.length) {
+      body += '<p class="ac-hint">30日でよく見られたページ：' + pages.map(function (p) { return '<b>' + esc(p.n) + '</b> ' + fmt(p.x) + '回'; }).join('、') + '</p>';
+    }
+    body += '<button type="button" class="wk-link" data-go="access">アクセスタブで詳しく見る<span class="msi">chevron_right</span></button>';
+    return sec('insights', 'マップの見られ方', '直近7日', body);
+  }
+
+  // 掲載をお願いする候補（検索で見つからなかったことば）
+  function renderMisses(ga) {
+    if (!ga) return '';
+    var g = ga.growth || {};
+    var body;
+    if (g.misses === null || g.misses === undefined) {
+      body = '<p class="ac-empty">GA4 に「検索語」を登録した 2026/12/8 以降の検索から集まります。</p>';
+    } else if (!g.misses.length) {
+      body = '<p class="ac-empty">この30日、見つからなかった検索はありません。</p>';
+    } else {
+      var top = g.misses.slice(0, 5);
+      var mx = Math.max.apply(null, top.map(function (m) { return num(m.x); }).concat([1]));
+      body = '<ul class="ac-bars">' + top.map(function (m) {
+        return '<li><span class="ac-bn">' + esc(m.n) + '</span><span class="ac-bt"><i style="width:' + Math.round(num(m.x) / mx * 100) + '%"></i></span><span class="ac-bv">' + fmt(m.x) + '<small>回</small></span></li>';
+      }).join('') + '</ul><p class="ac-hint">探されたのに地図に出てこなかったことばです。チーム名や地域なら、掲載をお願いする候補になります。</p>';
+    }
+    return sec('person_search', '掲載をお願いする候補', '検索で見つからなかったことば・30日', body);
+  }
+
+  // これまでの更新（情報の新しさ）
+  function renderFresh(d) {
+    var rows = [];
+    if (d.overrides && d.overrides.overrides) {
+      var o = d.overrides.overrides;
+      var nNew = o.filter(function (x) { return x.type === 'new' || /新規/.test(x.type || ''); }).length;
+      var up = d.overrides.updated ? new Date(d.overrides.updated).getTime() : 0;
+      rows.push('<li><span class="wk-rt">チーム</span><span>承認して地図に反映したチーム <b class="num">' + fmt(o.length) + '</b>件' +
+        (nNew ? '（うち新しいチーム ' + fmt(nNew) + '件）' : '') + (up ? '・最後の反映 ' + ymdJ(up) : '') + '</span></li>');
+    }
+    if (d.parkHist && d.parkHist.approved) {
+      var ap = d.parkHist.approved;
+      var last = ap.reduce(function (m, x) { return Math.max(m, num(x.approvedAt)); }, 0);
+      rows.push('<li><span class="wk-rt">公園</span><span>承認済みの公園 <b class="num">' + fmt(ap.length) + '</b>件' + (last ? '・最後の承認 ' + ymdJ(last) : '') + '</span></li>');
+    }
+    if (!rows.length) return '';
+    return sec('update', 'これまでの更新', '', '<ul class="wk-fresh">' + rows.join('') + '</ul>' +
+      '<p class="ac-hint">チームの元データは 2025年度の名簿です。ここに数えたチーム以外は、2025年度の情報のままです。</p>');
+  }
+
+  function bind(opt) {
+    document.querySelectorAll('#list [data-go]').forEach(function (b) {
+      b.addEventListener('click', function () { if (opt.goTab) opt.goTab(b.getAttribute('data-go')); });
+    });
+  }
+
+  window.ShoninWeek = { load: load };
+})();
