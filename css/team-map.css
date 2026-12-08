@@ -671,3 +671,6 @@ input:focus-visible{outline-offset:0}
   #ig-feed{position:fixed;left:8px;right:72px;width:auto;bottom:calc(64px + env(safe-area-inset-bottom) + 8px);max-height:40vh}
   .igf-foot{display:none}
 }
+
+/* チーム名は言葉のまとまりでだけ改行する（<wbr> は js/jp-phrase.js が入れる） */
+.pu-team-name,.tlp-name,.nbp-name{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}

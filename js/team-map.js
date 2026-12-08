@@ -1767,7 +1767,7 @@ window.initMap = function() {
       <div class="pu-header">
         <div class="pu-header-icon">${hasLogo ? `<img src="${e(_cldThumb(t.logo,96))}" alt="${e(t.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block">` : `<span class="msi" style="font-size:18px">sports_baseball</span>`}</div>
         <div>
-          <div class="pu-team-name">${e(t.name)}</div>
+          <div class="pu-team-name">${window.JPPhrase ? window.JPPhrase.wrapHTML(t.name, e) : e(t.name)}</div>
           <div class="pu-team-loc" style="display:inline-flex;align-items:center;gap:3px"><span class="msi" style="font-size:13px">place</span>${e(t.city)}</div>
         </div>
       </div>
@@ -2525,7 +2525,7 @@ window.initMap = function() {
         : '';
       item.innerHTML = `
         <div class="tlp-dot" style="background:${t.gender==='female'?'#e0448a':t.gender==='mixed'?'#8844cc':col};"></div>
-        <div class="tlp-name">${_escHtml(t.name)}</div>
+        <div class="tlp-name">${window.JPPhrase ? window.JPPhrase.wrapHTML(t.name, _escHtml) : _escHtml(t.name)}</div>
         <div class="tlp-city">${_escHtml(t.city)}</div>
         <div class="tlp-tags">
           <span class="tlp-tag" style="background:${col};">${CAT_JP2[t.cat]}</span>
@@ -3051,7 +3051,7 @@ window.initMap = function() {
           <div class="nbp-rank">${i+1}</div>
           <div class="nbp-dot" style="background:${col};"></div>
           <div class="nbp-info">
-            <div class="nbp-name">${_escHtml(t.name)}${nbpBall}</div>
+            <div class="nbp-name">${window.JPPhrase ? window.JPPhrase.wrapHTML(t.name, _escHtml) : _escHtml(t.name)}${nbpBall}</div>
             <div class="nbp-meta">${_escHtml(t.city)}・${CAT_JP2[t.cat]}${t.gender==='female'?' (女子)':''}${nbpLinks ? ' '+nbpLinks : ''}</div>
           </div>
           <div class="nbp-km">${km}</div>`;

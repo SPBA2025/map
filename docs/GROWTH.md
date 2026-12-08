@@ -55,3 +55,4 @@ node scripts/build-area-pages.js
 - **書体**：和文は Murecho（見出し 800〜900、本文 400）、数字・英字は Barlow Semi Condensed（600〜700）。どちらも Google Fonts。`css/area.css` の `--font-jp` / `--font-num`
 - **ロゴ**：協議会ロゴの軽い版 `img/logo-192.png`（約8KB）をヘッダー・フッター・バッジに使う。元の `logo.png`（約540KB）は直接使わない
 - **ホームページ用バッジ**：ほかのサイトに `<img>` で貼ると Webフォントが読めないため、文字ごと画像にしている。元データは `og-src/badge.html`、作り直しは `node scripts/build-badge.js`（Playwright が必要）。`img/badge-listed.svg` は同じ画像を包んだもの（以前の埋め込みコード用）
+- **チーム名・学校名の改行**：「高等学|校」のように言葉の途中で折れないよう、`js/jp-phrase.js` で改行してよい位置だけに `<wbr>` を入れ、CSS は `word-break:keep-all; overflow-wrap:anywhere; text-wrap:balance` と組み合わせる。正方形バッジ（canvas）は `JPPhrase.split2` でいちばん釣り合いのよい2行に分ける。新しくチーム名を表示する所でも `JPPhrase.wrapHTML(name, esc)` を使う。折れ方がおかしい名前を見つけたら、`KEEP`（途中で切らない語）や `KATA_WORDS`（前で切ってよいカタカナ語）に足す
