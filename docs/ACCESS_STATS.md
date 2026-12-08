@@ -41,6 +41,16 @@ GA4（G-FBG0XHM8JM）
   92日を超えると推移は週ごと（月曜はじまり）、400日を超えると月ごとの合計にまとめる。キャッシュは期間ごと（1時間）。
   付けないときは今までどおり昨日までの30日（Artifact の自動更新もこちら）。
 
+### 今週タブと週1回の Teams まとめ（2026-12-08〜）
+
+- 承認ページは最初に「今週」タブを開く（`js/shonin-week.js`）。GAS の変更なしで、いまある受け口を読んでまとめる。
+  - 対応が必要なこと：公園 `adminList`・チーム `adminTeamList` の件数。7日以上待っているものを古い順に一覧（チームは人から／自動調査の内訳も）
+  - この7日にしたこと：`adminHistory`・`adminTeamHistory` の承認・却下の件数
+  - マップの見られ方：`analytics` の直近7日（訪問者・表示）と前の7日との増減
+  - 掲載をお願いする候補：`analytics` の「検索で見つからなかったことば」
+  - これまでの更新：チーム GAS 既定の GET（承認済みの差分）の件数と、公園の承認件数。チームごとの更新日は元データに無いので「1年以上前」の判定はしていない
+- 週1回の Teams まとめ：`gas/WeeklyDigest.gs`（チーム GAS に追加）。`previewWeeklyDigest` で内容だけ確認、`setupWeeklyDigestTrigger` で毎週月曜 8時台に `weeklyDigest` が `TEAMS_WEBHOOK_URL` へ送る。止めるときは `removeWeeklyDigestTrigger`。
+
 ## 表示する数字
 
 | 項目 | 内容 |

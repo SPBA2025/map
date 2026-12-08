@@ -16,7 +16,7 @@
 
   var TOKEN_KEY = 'spba_admin_token';
   var token = '';
-  var currentTab = 'park';       // 'park' | 'team' | 'access'
+  var currentTab = 'week';       // 'week'（今週・最初に開く） | 'park' | 'team' | 'access'
   var loadSeq = 0;               // タブを素早く切り替えたとき、古い応答で上書きしないための番号
   var currentView = 'pending';   // 'pending'（承認待ち） | 'history'（履歴）
 
@@ -58,8 +58,8 @@
   // ── タブ ──────────────────────────────────────
   function showTabs() {
     var tb = $('tabbar'); if (tb) tb.style.display = 'flex';
-    // アクセスタブには「承認待ち／履歴」の切り替えがない
-    var vb = $('viewbar'); if (vb) vb.style.display = (currentTab === 'access') ? 'none' : 'flex';
+    // 今週・アクセスタブには「承認待ち／履歴」の切り替えがない
+    var vb = $('viewbar'); if (vb) vb.style.display = (currentTab === 'access' || currentTab === 'week') ? 'none' : 'flex';
   }
   function hideTabs() {
     var tb = $('tabbar'); if (tb) tb.style.display = 'none';
@@ -68,15 +68,21 @@
   function bindTabs() {
     var tabs = document.querySelectorAll('#tabbar .tab');
     tabs.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var tab = btn.dataset.tab;
-        if (tab === currentTab) return;
-        currentTab = tab;
-        tabs.forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
-        $('list').innerHTML = '';
-        loadList();
-      });
+      btn.addEventListener('click', function () { goTab(btn.dataset.tab); });
     });
+  }
+  // 今週タブの「開く」ボタンからも呼ぶ。承認待ちを開くときは表示を「承認待ち」に戻す
+  function goTab(tab) {
+    if (tab === currentTab) return;
+    currentTab = tab;
+    document.querySelectorAll('#tabbar .tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
+    if ((tab === 'park' || tab === 'team') && currentView !== 'pending') {
+      currentView = 'pending';
+      document.querySelectorAll('#viewbar .view').forEach(function (b) { b.classList.toggle('on', b.dataset.view === 'pending'); });
+    }
+    $('list').innerHTML = '';
+    try { window.scrollTo(0, 0); } catch (e) {}
+    loadList();
   }
 
   // ── 表示切替（承認待ち / 履歴） ────────────────
@@ -159,6 +165,20 @@
     $('refresh-btn').style.display = '';
     $('empty-state').style.display = 'none';
     var seq = ++loadSeq;
+    if (currentTab === 'week') {
+      if (!window.ShoninWeek) { setStatus('今週の部品を読み込めませんでした。ページを再読み込みしてください。', false); return; }
+      window.ShoninWeek.load({
+        parkUrl: (typeof GAS_URL !== 'undefined') ? GAS_URL : '',
+        teamUrl: teamUrl(),
+        token: token,
+        fresh: fromRefreshBtn === true,
+        onTokenError: onTokenError,
+        setStatus: setStatus,
+        isStale: function () { return seq !== loadSeq; },
+        goTab: goTab
+      });
+      return;
+    }
     if (currentTab === 'access') {
       if (!window.ShoninAccess) { setStatus('アクセス表示の部品を読み込めませんでした。ページを再読み込みしてください。', false); return; }
       window.ShoninAccess.load({
