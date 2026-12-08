@@ -433,7 +433,7 @@ input:focus-visible{outline-offset:0}
 .pu-sns-link.pu-sns-ig{border-left:3px solid #e1306c}
 .pu-sns-link.pu-sns-other{border-left:3px solid var(--ink-3)}
 .team-popup-note{font-size:10px;color:var(--ink-3);padding:6px 14px 14px;border-top:1px solid var(--border)}
-.pu-foot{padding:8px 14px 12px;border-top:1px solid var(--border);display:flex;justify-content:flex-end}
+.pu-foot{padding:8px 14px 12px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;flex-wrap:wrap;gap:2px}
 .pu-report{font-size:10px;color:#5a6c8c;text-decoration:none;display:inline-flex;align-items:center;gap:3px;padding:4px 10px;border-radius:6px;transition:background-color .15s,color .15s}
 .pu-report:hover{background:rgba(27,40,66,0.08);color:#1b2842}
 

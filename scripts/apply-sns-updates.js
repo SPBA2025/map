@@ -107,3 +107,4 @@ console.log(report.join('\n') || '  （変更なし）');
 if (misses.length) console.log('\n未反映:\n  ' + misses.join('\n  '));
 console.log(`\n${DRY ? '[dry-run] ' : ''}${changed} 項目を更新${DRY ? '予定' : ''}`);
 if (!DRY && changed) fs.writeFileSync(DATA, lines.join('\n'));
+if (!DRY && changed) console.log('市町村ページも更新してください: node scripts/build-area-pages.js');
