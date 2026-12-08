@@ -94,6 +94,7 @@
   // 対応が必要なこと
   function renderTodo(d, now) {
     var waits = [];
+    var autoOld = 0;
     var body = '<ul class="wk-todo">';
     if (d.parkPending) {
       var pOld = 0;
@@ -110,7 +111,12 @@
         var isAuto = String(p.submitter || '').indexOf('自動調査') >= 0;
         if (isAuto) auto++;
         var days = Math.floor((now - num(p.ts)) / DAY);
-        if (num(p.ts) && days >= WAIT_DAYS) { tOld++; waits.push({ kind: 'チーム', name: p.name, sub: (p.city ? p.city + '・' : '') + (isAuto ? '自動調査' : '情報提供'), days: days }); }
+        if (num(p.ts) && days >= WAIT_DAYS) {
+          tOld++;
+          // 自動調査の分は件数が多いので一覧には出さず、件数だけ添える（人からの情報提供を見落とさないため）
+          if (isAuto) autoOld++;
+          else waits.push({ kind: 'チーム', name: p.name, sub: (p.city ? p.city + '・' : '') + '情報提供', days: days });
+        }
       });
       var people = d.teamPending.length - auto;
       var split = d.teamPending.length ? '人から ' + people + '件・自動調査 ' + auto + '件' : '';
@@ -129,7 +135,10 @@
         }).join('') + '</tbody></table>' +
         (waits.length > max ? '<p class="ac-hint">ほか ' + (waits.length - max) + '件。各タブで確認できます。</p>' : '');
     } else if (d.parkPending && d.teamPending) {
-      body += '<p class="ac-hint">' + WAIT_DAYS + '日以上待っているものはありません。</p>';
+      body += '<p class="ac-hint">' + WAIT_DAYS + '日以上待っているもの（人からの情報提供・公園）はありません。</p>';
+    }
+    if (autoOld) {
+      body += '<p class="ac-hint">チームの自動調査の分は一覧に出していません（' + WAIT_DAYS + '日以上が ' + fmt(autoOld) + '件）。チームタブでまとめて確認できます。</p>';
     }
     return sec('task_alt', '対応が必要なこと', '', body);
   }
