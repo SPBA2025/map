@@ -31,7 +31,7 @@ node scripts/build-area-pages.js
 - チーム専用のリンク：`/team.html?tk=<短いID>&utm_source=team_kit&utm_medium=link`
   - 短いID（`tk`）はチーム名と市町村の FNV-1a ハッシュ。`js/team-map.js` の深いリンク処理が同じ計算でチームを探して開きます
   - チーム名か市町村が変わると、そのチームの古いリンクは地図の全体表示になります
-- QRコード（PNG）・正方形の掲載バッジ（1080×1080、チーム名とQR入り）・投稿の文例・ホームページ用のバッジ（`img/badge-listed.svg`）
+- QRコード（PNG）・正方形の掲載バッジ（1080×1080、協議会ロゴ・チーム名・QR入り）・投稿の文例・ホームページ用のバッジ（`img/badge-listed.png`）
 - 入口：チームのポップアップの「チームの方へ：QR・バッジ」、市町村ページ、トップページ、各ページのフッター
 - QRコードは `js/vendor/qrcode-generator.js`（MIT）でブラウザ内で作ります
 
@@ -49,3 +49,9 @@ node scripts/build-area-pages.js
 | チームマップの流れ（ピン → HP・SNS の割合） | マップがチームとの出会いにつながっている |
 
 計測イベント：`team_kit`（掲載キットの操作。kit_action = select / copy_link / copy_text / copy_embed / download_qr / download_square）、`list_item_click`（list_type = area_map / area_citymap / area_kit / kit_popup など）。
+
+## デザインの約束ごと
+
+- **書体**：和文は Murecho（見出し 800〜900、本文 400）、数字・英字は Barlow Semi Condensed（600〜700）。どちらも Google Fonts。`css/area.css` の `--font-jp` / `--font-num`
+- **ロゴ**：協議会ロゴの軽い版 `img/logo-192.png`（約8KB）をヘッダー・フッター・バッジに使う。元の `logo.png`（約540KB）は直接使わない
+- **ホームページ用バッジ**：ほかのサイトに `<img>` で貼ると Webフォントが読めないため、文字ごと画像にしている。元データは `og-src/badge.html`、作り直しは `node scripts/build-badge.js`（Playwright が必要）。`img/badge-listed.svg` は同じ画像を包んだもの（以前の埋め込みコード用）

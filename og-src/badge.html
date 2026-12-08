@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<!--
+  ホームページ用「掲載チーム」バッジの元データ（img/badge-listed.png / img/badge-listed.svg の元）
+  作り直し: node scripts/build-badge.js（Playwright が必要）
+  ほかのサイトに <img> で貼ると Webフォントが読めないため、文字を画像にして書体をそろえている
+-->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Murecho:wght@700;900&family=Barlow+Semi+Condensed:wght@600&display=block">
+<style>
+  html,body{margin:0;background:transparent}
+  .badge{width:320px;height:88px;box-sizing:border-box;border-radius:14px;background:#1b2842;border:2px solid #c8202e;display:flex;align-items:center;gap:12px;padding:0 14px 0 11px;color:#fff;font-family:'Murecho',sans-serif;position:relative;overflow:hidden}
+  .badge::after{content:"";position:absolute;right:-30px;top:-40px;width:140px;height:140px;border-radius:50%;border:14px solid rgba(248,242,230,.06)}
+  .logo{width:66px;height:66px;border-radius:50%;background:#fff;flex-shrink:0;display:flex;align-items:center;justify-content:center}
+  .logo img{width:62px;height:62px;border-radius:50%}
+  .txt{display:flex;flex-direction:column;line-height:1;min-width:0;flex:1}
+  .eyebrow{font-weight:700;font-size:13.5px;color:#f1a41d;letter-spacing:.14em}
+  .main{font-weight:900;font-size:25px;letter-spacing:.06em;margin-top:7px}
+  .go{position:absolute;right:14px;bottom:13px;font-weight:700;font-size:11px;color:rgba(248,242,230,.82);letter-spacing:.04em}
+</style>
+</head>
+<body>
+  <div class="badge" id="badge">
+    <span class="logo"><img src="../img/logo-192.png" alt=""></span>
+    <span class="txt"><span class="eyebrow">埼玉県野球マップ</span><span class="main">掲載チーム</span></span>
+    <span class="go">地図で見る ›</span>
+  </div>
+</body>
+</html>

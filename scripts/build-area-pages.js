@@ -109,8 +109,8 @@ function head({ title, desc, canonical, jsonld }) {
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="/css/area.css?v=${UPDATED.replace(/-/g, '')}">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Murecho:wght@400;500;700;800;900&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="/css/area.css?v=${UPDATED.replace(/-/g, '')}b">
 <script src="/config.js?v=20260618"></script>
 <script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>
 </head>
@@ -118,7 +118,7 @@ function head({ title, desc, canonical, jsonld }) {
 ${SPRITE}
 <header id="site-header" role="banner">
   <a class="site-header-link" id="site-header-link" href="/" aria-label="埼玉県野球マップのトップへ">
-    <span class="site-logo"><span class="msi">sports_baseball</span></span>
+    <span class="site-logo"><img src="/img/logo-192.png" alt="" width="32" height="32"></span>
     <span class="site-title">埼玉県野球マップ</span>
     <span class="site-sub">埼玉県野球協議会</span>
   </a>
@@ -130,7 +130,7 @@ const FOOTER = `
 <footer id="site-footer" role="contentinfo">
   <div class="ft-inner">
     <a class="ft-brand" id="footer-brand" href="https://www.saitamabaseball.com" aria-label="埼玉県野球協議会のトップへ">
-      <span class="ft-brand-logo"><span class="msi">sports_baseball</span></span>
+      <span class="ft-brand-logo"><img src="/img/logo-192.png" alt="" width="34" height="34"></span>
       <span class="ft-brand-text">
         <span class="ft-brand-name">一般社団法人 埼玉県野球協議会</span>
         <span class="ft-brand-sub">Saitama Prefecture Baseball Association</span>
@@ -268,7 +268,7 @@ function cityPage(city, list, opts = {}) {
   let body = `<main>
 ${crumbs(crumbItems)}
 <h1><small>埼玉県 ${esc(name)}</small>${esc(name)}の野球チーム</h1>
-<p class="lead">${esc(name)}で活動している野球チームは <b>${list.length}チーム</b> です。うち小学生・中学生のチームは <b>${kids}チーム</b>。${withSns ? `${withSns}チームは Instagram や公式サイトから直接ようすを見られます。` : ''}</p>
+<p class="lead">${esc(name)}で活動している野球チームは <b><em class="num">${list.length}</em>チーム</b> です。うち小学生・中学生のチームは <b><em class="num">${kids}</em>チーム</b>。${withSns ? `${withSns}チームは Instagram や公式サイトから直接ようすを見られます。` : ''}</p>
 <div class="cta-row">
   <a class="btn" href="/team.html?city=${q(cityParam)}" data-go="citymap" data-city="${esc(name)}"><span class="msi" aria-hidden="true">map</span>${esc(name)}を地図で見る</a>
   <a class="btn sub" href="/parks.html" data-go="parks" data-city="${esc(name)}"><span class="msi" aria-hidden="true">park</span>キャッチボールできる公園</a>
@@ -324,7 +324,7 @@ function districtPage() {
   let body = `<main>
 ${crumbs(crumbItems)}
 <h1><small>埼玉県</small>地区で登録されている野球チーム</h1>
-<p class="lead">連盟への登録が市町村ではなく地区単位になっているチームです（<b>${list.length}チーム</b>）。</p>
+<p class="lead">連盟への登録が市町村ではなく地区単位になっているチームです（<b><em class="num">${list.length}</em>チーム</b>）。</p>
 <nav class="chips" aria-label="地区へ移動">${districtCities.map((c, i) => `<a class="chip" href="#d${i}">${esc(c)} <span class="n">${byCity.get(c).length}</span></a>`).join('')}</nav>
 `;
   districtCities.forEach((c, i) => {
@@ -351,7 +351,7 @@ function indexPage() {
   const body = `<main>
 ${crumbs(crumbItems)}
 <h1><small>埼玉県野球マップ</small>市町村から野球チームを探す</h1>
-<p class="lead">埼玉県内の野球チーム <b>${TEAMS.length.toLocaleString()}チーム</b> を、市町村ごとの一覧で見られます。数字はチームの数です。</p>
+<p class="lead">埼玉県内の野球チーム <b><em class="num">${TEAMS.length.toLocaleString()}</em>チーム</b> を、市町村ごとの一覧で見られます。数字はチームの数です。</p>
 <div class="search"><input type="search" id="area-q" placeholder="市町村名で絞り込む（例：川越）" aria-label="市町村名で絞り込む" autocomplete="off"></div>
 <h2>さいたま市<span class="n">${saitamaN}チーム</span></h2>
 <ul class="grid-links"><li data-q="さいたま市"><a href="/area/11100.html">さいたま市全体<span class="n">${saitamaN}</span></a></li>${wards.map(w => li(w, w.replace('さいたま市', ''))).join('')}</ul>

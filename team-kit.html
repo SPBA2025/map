@@ -20,8 +20,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;900&display=swap">
-<link rel="stylesheet" href="/css/area.css?v=20261208">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Murecho:wght@400;500;700;800;900&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<link rel="stylesheet" href="/css/area.css?v=20261209">
 <script src="/config.js?v=20260618"></script>
 <style>
 .step{margin-top:28px}
@@ -56,7 +56,7 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
 <body>
 <header id="site-header" role="banner">
   <a class="site-header-link" id="site-header-link" href="/" aria-label="埼玉県野球マップのトップへ">
-    <span class="site-logo"><span class="msi">sports_baseball</span></span>
+    <span class="site-logo"><img src="/img/logo-192.png" alt="" width="32" height="32"></span>
     <span class="site-title">埼玉県野球マップ</span>
     <span class="site-sub">埼玉県野球協議会</span>
   </a>
@@ -65,7 +65,7 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
 <main>
   <nav class="crumbs" aria-label="現在の場所"><a href="/">マップトップ</a><span aria-hidden="true">›</span><span aria-current="page">チームの方へ</span></nav>
   <h1><small>チームの方へ</small>掲載バッジ・QRコードを無料で使えます</h1>
-  <p class="lead">埼玉県野球マップに載っている <b>2,055チーム</b> は、チーム専用のリンク・QRコード・掲載バッジを自由に使えます。開くと地図であなたのチームが表示され、活動場所や近くの公園も見てもらえます。部員募集のチラシや Instagram にどうぞ。</p>
+  <p class="lead">埼玉県野球マップに載っている <b><em class="num">2,055</em>チーム</b> は、チーム専用のリンク・QRコード・掲載バッジを自由に使えます。開くと地図であなたのチームが表示され、活動場所や近くの公園も見てもらえます。部員募集のチラシや Instagram にどうぞ。</p>
 
   <section class="step" aria-labelledby="s1">
     <h2 class="step-h" id="s1" style="margin:0 0 10px"><i>1</i>チームを選ぶ</h2>
@@ -111,7 +111,7 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
       <div class="box">
         <h3><span class="msi" aria-hidden="true">code</span>ホームページに貼るバッジ</h3>
         <p>チームのホームページやブログに、下のコードを貼ってください。</p>
-        <div class="preview" style="background:#fff;border:1px dashed var(--border)"><a id="k-embed-prev" href="#" target="_blank" rel="noopener"><img src="/img/badge-listed.svg" width="240" height="66" alt="埼玉県野球マップ 掲載チーム"></a></div>
+        <div class="preview" style="background:#fff;border:1px dashed var(--border)"><a id="k-embed-prev" href="#" target="_blank" rel="noopener"><img src="/img/badge-listed.png" width="240" height="66" alt="埼玉県野球マップ 掲載チーム"></a></div>
         <textarea id="k-embed" aria-label="ホームページに貼るコード" style="min-height:96px;font-family:ui-monospace,Menlo,monospace;font-size:12px"></textarea>
         <button type="button" class="btn sub" data-copy="k-embed" data-act="copy_embed"><span class="msi" aria-hidden="true">content_copy</span>コードをコピー</button>
       </div>
@@ -131,7 +131,7 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
 <footer id="site-footer" role="contentinfo">
   <div class="ft-inner">
     <a class="ft-brand" id="footer-brand" href="https://www.saitamabaseball.com" aria-label="埼玉県野球協議会のトップへ">
-      <span class="ft-brand-logo"><span class="msi">sports_baseball</span></span>
+      <span class="ft-brand-logo"><img src="/img/logo-192.png" alt="" width="34" height="34"></span>
       <span class="ft-brand-text">
         <span class="ft-brand-name">一般社団法人 埼玉県野球協議会</span>
         <span class="ft-brand-sub">Saitama Prefecture Baseball Association</span>
@@ -215,11 +215,11 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
     $('k-open').href = link;
     var embedLink = linkFor(t, 'badge');
     $('k-embed-prev').href = embedLink;
-    $('k-embed').value = '<a href="' + embedLink.replace(/&/g, '&amp;') + '" target="_blank" rel="noopener"><img src="' + SITE + '/img/badge-listed.svg" width="240" height="66" alt="埼玉県野球マップ 掲載チーム"></a>';
+    $('k-embed').value = '<a href="' + embedLink.replace(/&/g, '&amp;') + '" target="_blank" rel="noopener"><img src="' + SITE + '/img/badge-listed.png" width="240" height="66" alt="埼玉県野球マップ 掲載チーム"></a>';
     $('k-text').value = t[0] + 'は、埼玉県野球協議会の「埼玉県野球マップ」に掲載されています⚾\n活動場所や近くの公園も地図で見られます。見学・体験はお気軽にどうぞ！\n\n▼地図で見る\n' + linkFor(t, 'post') + '\n\n#埼玉県野球マップ #' + t[1] + ' #野球';
     var form = CFG.TEAM_INFO_FORM_URL || '';
     $('k-form').href = form || '/team.html';
-    drawQR(); drawSquare();
+    drawQR(); drawSquare(); loadFontsFor(t);
     try { var u = new URL(location.href); u.searchParams.set('team', t[0]); u.searchParams.set('tcity', t[1]); history.replaceState(null, '', u.pathname + u.search); } catch (e) {}
     if (user) { track('select'); $('kit-area').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   }
@@ -247,8 +247,9 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
   }
 
   // ── 正方形のバッジ ──
-  var FONT = "'Noto Sans JP','Hiragino Sans','Yu Gothic',sans-serif";
-  var logo = new Image(); logo.src = '/logo.png';
+  var FONT = "'Murecho','Hiragino Sans','Yu Gothic',sans-serif";
+  var FONT_NUM = "'Barlow Semi Condensed','Murecho',sans-serif";
+  var logo = new Image(); logo.src = '/img/logo-192.png';
   function wrap(ctx, text, maxW, maxLines) {
     var lines = [], line = '';
     for (var i = 0; i < text.length; i++) {
@@ -267,8 +268,8 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
     if (logo.complete && logo.naturalWidth) { ctx.save(); ctx.beginPath(); ctx.arc(110, 95, 56, 0, Math.PI * 2); ctx.clip(); ctx.drawImage(logo, 54, 39, 112, 112); ctx.restore(); }
     ctx.fillStyle = '#f1a41d'; ctx.font = '700 34px ' + FONT; ctx.textBaseline = 'alphabetic';
     ctx.fillText('埼玉県野球マップ', 196, 82);
-    ctx.fillStyle = '#ffffff'; ctx.font = '900 62px ' + FONT;
-    ctx.fillText('掲載チーム', 196, 152);
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 66px ' + FONT;
+    ctx.fillText('掲載チーム', 192, 154);
     // チーム名（入る大きさまで縮める・2行まで）
     ctx.fillStyle = '#1b2842'; ctx.textAlign = 'center';
     var name = cur[0], size = 84, lines = null;
@@ -276,7 +277,7 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
     if (!lines) { ctx.font = '900 40px ' + FONT; lines = [name.slice(0, 22) + '…']; }
     var y0 = lines.length === 1 ? 300 : 280;
     lines.forEach(function (l, i) { ctx.fillText(l, W / 2, y0 + i * (size * 1.22)); });
-    ctx.font = '500 34px ' + FONT; ctx.fillStyle = '#5a5a5a';
+    ctx.font = '500 34px ' + FONT; ctx.fillStyle = '#47526a';
     ctx.fillText(cur[1] + (cur[2] ? '・' + cur[2] : ''), W / 2, y0 + (lines.length - 1) * (size * 1.22) + 62);
     // QR
     var qs = 430, qx = (W - qs) / 2, qy = 470;
@@ -285,8 +286,12 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
     // 下の案内
     ctx.fillStyle = '#1b2842'; ctx.font = '700 36px ' + FONT;
     ctx.fillText('活動場所・近くの公園を地図で見られます', W / 2, 990);
-    ctx.fillStyle = '#c8202e'; ctx.font = '600 28px ' + FONT;
-    ctx.fillText('map.saitamabaseball.com ／ 埼玉県野球協議会', W / 2, 1040);
+    ctx.fillStyle = '#c8202e'; ctx.font = '700 32px ' + FONT_NUM;
+    var u = 'map.saitamabaseball.com', uw = ctx.measureText(u).width;
+    ctx.font = '700 26px ' + FONT; var o = '  埼玉県野球協議会', ow = ctx.measureText(o).width;
+    var x0 = (W - uw - ow) / 2; ctx.textAlign = 'left';
+    ctx.font = '700 32px ' + FONT_NUM; ctx.fillText(u, x0, 1040);
+    ctx.font = '700 26px ' + FONT; ctx.fillStyle = '#1b2842'; ctx.fillText(o, x0 + uw, 1040);
     ctx.textAlign = 'left';
   }
   function roundRect(ctx, x, y, w, h, r) {
@@ -294,8 +299,13 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
     ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
   }
   logo.onload = function () { if (cur) drawSquare(); };
-  if (document.fonts && document.fonts.load) {
-    Promise.all([document.fonts.load('900 60px "Noto Sans JP"'), document.fonts.load('700 30px "Noto Sans JP"')]).then(function () { if (cur) drawSquare(); }).catch(function () {});
+  function loadFontsFor(t) {
+    if (!document.fonts || !document.fonts.load) return;
+    var jp = t[0] + t[1] + (t[2] || '') + '埼玉県野球マップ掲載チーム活動場所・近くの公園を地図で見られます協議会／';
+    Promise.all([
+      document.fonts.load('900 60px Murecho', jp), document.fonts.load('700 30px Murecho', jp), document.fonts.load('500 30px Murecho', jp),
+      document.fonts.load('700 30px "Barlow Semi Condensed"', 'map.saitamabaseball.com')
+    ]).then(function () { if (cur === t) drawSquare(); }).catch(function () {});
   }
 
   // ── 保存・コピー ──
