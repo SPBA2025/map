@@ -66,19 +66,19 @@
     if (!s) return { city: '', err: '市区町村が空欄です' };
     if (MUNI_SET.has(s)) return { city: s };
     var m = MUNI_BY_LEN.find(function (n) { return s.indexOf(n) >= 0; });
-    if (m) return { city: m, note: '「' + nk(raw) + '」から市区町村を取り出しました' };
+    if (m) return { city: m, note: '住所から市区町村を判定' };
     if (s.indexOf('さいたま市') === 0) {
       var w = WARDS.find(function (n) { return s.indexOf(n.replace(/区$/, '')) === 0; });
       if (w) return { city: w };
       return { city: '', err: 'さいたま市は区まで選んでください' };
     }
     for (var old in OLD_NAMES) {
-      if (s.indexOf(old) >= 0) return { city: OLD_NAMES[old], note: '旧地名「' + old + '」を' + OLD_NAMES[old] + 'に直しました' };
+      if (s.indexOf(old) >= 0) return { city: OLD_NAMES[old], note: '旧地名「' + old + '」→' + OLD_NAMES[old] };
     }
     if (UNSPLIT.some(function (o) { return s.indexOf(o) >= 0; })) return { city: '', err: '旧市名です。さいたま市の区を選んでください' };
     var bare = MUNI.find(function (n) { return n.replace(/(市|町|村)$/, '') === s || n === 'さいたま市' + s; });
     if (bare) return { city: bare };
-    if (DISTRICT_RE.test(s)) return { city: '', err: '「' + nk(raw) + '」は地区・支部名です。市区町村を選んでください' };
+    if (DISTRICT_RE.test(s)) return { city: '', err: '「' + nk(raw) + '」は地区名です。市区町村を選んでください' };
     return { city: '', err: '「' + nk(raw) + '」を市区町村として読み取れません' };
   }
 
@@ -195,9 +195,89 @@
     show($('org-err'), true);
   }
 
+  // ═══ ステップ（1画面ずつ進む） ═══
+  var STEPS = [null, '読み込み', '読み取り確認', 'チーム確認', '前年度との差', '提出'];
+  var OK_MSG = { 1: '', 2: '合っていれば「次へ」', 3: 'すべてOKです', 4: '', 5: '入力できたら「提出する」' };
+  var step = 0;
+  var stats = { nErr: 0, nWarn: 0 };
+  var isCount = function (r) { return r === 'male' || r === 'female' || r === 'total'; };
+  function skipped(n) { return n === 4 && dropped.length === 0; }
+
+  function goStep(n) {
+    if (skipped(n)) n = step > n ? n - 1 : n + 1;
+    step = n;
+    document.querySelectorAll('section.step').forEach(function (sec) { show(sec, +sec.dataset.step === n); });
+    show($('stepper'), n >= 1 && n <= 5);
+    show($('nav'), n >= 1 && n <= 5);
+    if (n === 4) renderDropped();
+    if (n === 5) renderRecap();
+    renderStepper();
+    updateNav();
+    window.scrollTo(0, 0);
+  }
+
+  function renderStepper() {
+    $('stepper').innerHTML = [1, 2, 3, 4, 5].map(function (i) {
+      var cls = i === step ? 'cur' : (i < step ? 'done' : '');
+      if (i < step && skipped(i)) cls += ' skip';
+      return '<button class="st ' + cls + '" data-go="' + i + '"' + (i < step ? '' : ' tabindex="-1"') + '><span class="n">' +
+        (i < step && !skipped(i) ? '✓' : i) + '</span><span class="lb">' + STEPS[i] + '</span></button>';
+    }).join('<span class="sep">›</span>');
+  }
+
+  // 次へ進めない理由（進めるなら空文字）
+  function needFor(n) {
+    if (n === 1) return book ? '' : 'ファイルを入れてください';
+    if (n === 2) {
+      if (roles.indexOf('team') < 0) return 'チーム名の列を選んでください';
+      if (mode === 'table' && !roles.some(isCount)) return '人数の列を選んでください';
+      if (!teams.length) return 'チームを読み取れませんでした';
+      return '';
+    }
+    if (n === 3) {
+      if (!teams.length) return 'チームがありません';
+      if (stats.nErr) return '赤い行があと ' + stats.nErr + ' 件あります';
+      if (stats.nWarn && !$('chk-warn').checked) return '下の「確認しました」にチェックしてください';
+      return '';
+    }
+    if (n === 4) return (dropped.length && !$('chk-drop').checked) ? '下の「確認しました」にチェックしてください' : '';
+    if (n === 5) {
+      if (!nk($('rep-name').value)) return 'ご担当者名を入れてください';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nk($('rep-mail').value))) return '連絡先メールを入れてください';
+      return '';
+    }
+    return '';
+  }
+
+  function updateNav() {
+    if (!step || step > 5) return;
+    var need = needFor(step);
+    $('btn-back').disabled = step === 1;
+    var nb = $('btn-next');
+    nb.disabled = !!need;
+    nb.classList.toggle('submit', step === 5);
+    nb.innerHTML = step === 5 ? '<span class="msi">send</span>提出する' : '次へ<span class="msi">chevron_right</span>';
+    var m = $('nav-msg');
+    m.className = need ? 'need' : 'ok';
+    m.textContent = need || OK_MSG[step];
+  }
+
+  function renderRecap() {
+    var sm = 0, sf = 0, st = 0, nc = 0;
+    teams.forEach(function (t) { sm += t.male || 0; sf += t.female || 0; st += totalOf(t) || 0; if (t.prev) nc++; });
+    var cell = function (label, val, sub) { return '<div>' + label + '<b>' + val + '</b>' + (sub ? sub : '') + '</div>'; };
+    $('recap').innerHTML = cell('団体', '<span style="font-size:14px">' + esc(org.name) + '</span>') +
+      cell('チーム数', teams.length) +
+      cell('選手数', st + '人', '男子 ' + sm + '・女子 ' + sf) +
+      cell('前年度から継続', nc, '新規 ' + (teams.length - nc)) +
+      (dropped.length ? cell('今年度は登録なし', dropped.length) : '');
+  }
+
   function startDemo(pref) {
     show($('org-loading'), false);
     show($('demo-box'), true);
+    $('drop').classList.add('disabled');
+    goStep(1);
     var sel = $('demo-org');
     sel.innerHTML = '<option value="">団体を選んでください</option>' +
       DEMO_ORGS.map(function (o, i) { return '<option value="' + i + '">' + esc(o.name) + '</option>'; }).join('');
@@ -215,9 +295,8 @@
   function setOrg(o) {
     org = o;
     show($('org-loading'), false);
-    show($('org-box'), true);
-    $('org-name').textContent = o.name;
-    $('org-status').textContent = o.last ? '前回の提出：' + o.last + (o.lastCount ? '（' + o.lastCount + 'チーム）' : '') : (o.demo ? '' : 'まだ提出されていません');
+    $('hd-org').textContent = o.name + (o.demo ? '（お試し）' : '');
+    $('drop').classList.remove('disabled');
     var data = window.TEAM_DATA_RAW || [];
     prevTeams = [];
     otherIdx = new Map();
@@ -230,14 +309,14 @@
         otherIdx.get(rec._n).push(rec);
       }
     });
-    var msg = note('info', 'history', '前年度（' + PREV_YEAR + '年度）のデータに、この団体のチームが <b>' + prevTeams.length + '</b> 件あります。読み込んだ表と自動で照合します。');
+    var msg = o.last ? note('info', 'history', '前回の提出：' + esc(o.last) + (o.lastCount ? '（' + o.lastCount + 'チーム）' : '') + '。出し直すと最新の内容に置き換わります。') : '';
     if (o.deadline) msg += note('warn', 'event', '提出期限：<b>' + esc(o.deadline) + '</b>');
     $('org-msg').innerHTML = msg;
     var base = o.baseDate || CFG.SURVEY_BASE_DATE;
     $('base-date').innerHTML = base
-      ? '人数は <b>' + esc(base) + '時点</b> の登録者数（選手のみ。マネージャーは別の列）でお願いします。'
-      : '人数は、事務局からの案内に記載の基準日時点の登録者数（選手のみ）でお願いします。';
-    show($('sec-load'), true);
+      ? '人数は <b>' + esc(base) + '時点</b> の選手数です（マネージャーは含めません）。'
+      : '人数は、案内に記載の基準日時点の選手数です（マネージャーは含めません）。';
+    if (!step) goStep(1);
     if (teams.length) buildTeams();
   }
 
@@ -335,8 +414,9 @@
     sel.innerHTML = b.names.map(function (n) { return '<option' + (n === best ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
     sel.onchange = function () { useSheet(sel.value); };
     show($('sheet-row'), b.names.length > 1);
-    $('load-msg').innerHTML = note('ok', 'check_circle', '「' + esc(b.fileName) + '」を読み込みました。下で読み取り方を確認してください。');
+    $('load-msg').innerHTML = note('ok', 'check_circle', '「' + esc(b.fileName) + '」を読み込みました。');
     useSheet(best);
+    goStep(2);
   }
 
   // ═══ 見出し行・列・形式の判別 ═══
@@ -409,9 +489,8 @@
   }
 
   function renderMap() {
-    show($('sec-map'), true);
-    $('map-lead').innerHTML = (headerIdx > 0 ? '上から ' + headerIdx + ' 行はタイトルなどとみなし、' : '') +
-      (headerIdx + 1) + ' 行目を見出しとして読み取りました（データは ' + Math.max(0, grid.length - dataStart) + ' 行）。';
+    $('map-lead').innerHTML = '「' + esc(book.fileName) + '」の ' + (headerIdx + 1) + ' 行目を見出しとして読みました（データ ' + Math.max(0, grid.length - dataStart) + ' 行' +
+      (headerIdx > 0 ? '・上の ' + headerIdx + ' 行はタイトルとして飛ばしました' : '') + '）。';
     document.querySelectorAll('.mode button').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === mode); });
     var samples = grid.slice(dataStart, dataStart + 4);
     var html = '<thead><tr>' + headers.map(function (h) { return '<th class="h-head">' + esc(h) + '</th>'; }).join('') + '</tr><tr>' +
@@ -422,7 +501,7 @@
       samples.map(function (r) {
         return '<tr>' + headers.map(function (_, i) {
           var person = roles[i] === 'person';
-          return '<td class="samp' + (person ? ' role-person' : '') + '">' + (person && r[i] ? '●●●' : esc(r[i])) + '</td>';
+          return '<td class="samp' + (person ? ' role-person' : roles[i] === 'skip' ? ' role-skip' : '') + '">' + (person && r[i] ? '●●●' : esc(r[i])) + '</td>';
         }).join('') + '</tr>';
       }).join('') + '</tbody>';
     $('map-tbl').innerHTML = html;
@@ -435,17 +514,18 @@
       });
     });
     var msgs = [];
-    if (roles.indexOf('team') < 0) msgs.push(note('err', 'error', '<b>チーム名の列</b>が見つかりませんでした。チーム名（学校名・団体名）が入っている列のプルダウンで「チーム名」を選んでください。'));
+    if (roles.indexOf('team') < 0) msgs.push(note('err', 'error', 'チーム名の列が見つかりません。チーム名が入っている列で「チーム名」を選んでください。'));
     if (mode === 'roster') {
-      msgs.push(note('info', 'groups', '選手名簿として、チームごとに人数を数えます。氏名などの列は送信されません（上の表でも ●●● と伏せています）。'));
-      if (roles.indexOf('gender') < 0) msgs.push(note('warn', 'warning', '性別の列が見つからないため、<b>全員を男子として</b>数えています。性別の列がある場合はプルダウンで「性別」を選んでください。'));
-    } else if (!roles.some(function (r) { return r === 'male' || r === 'female' || r === 'total'; })) {
-      msgs.push(note('err', 'error', '人数の列が見つかりませんでした。人数の列のプルダウンで「男子の人数」「女子の人数」または「合計人数」を選んでください。選手の名簿の場合は、上の「1行＝1人」に切り替えてください。'));
+      msgs.push(note('info', 'groups', 'チームごとに人数を数えます。氏名などは ●●● で伏せ、送信しません。'));
+      if (roles.indexOf('gender') < 0) msgs.push(note('warn', 'warning', '性別の列が無いため、全員を男子として数えます。'));
+    } else if (!roles.some(isCount)) {
+      msgs.push(note('err', 'error', '人数の列が見つかりません。人数の列を選ぶか、名簿なら「1行に1人」にしてください。'));
     }
     var multi = ['male', 'female'].filter(function (k) { return roles.filter(function (r) { return r === k; }).length > 1; });
-    if (multi.length) msgs.push(note('info', 'functions', '「' + multi.map(function (k) { return ROLE_LABEL[k]; }).join('」「') + '」の列が複数あるので、足し合わせて数えます（学年別の列など）。'));
-    if (roles.indexOf('city') < 0 && roles.indexOf('addr') < 0) msgs.push(note('warn', 'warning', '市区町村の列が見つからないため、前年度のデータから補います。新しいチームは下の表で市区町村を選んでください。'));
+    if (multi.length) msgs.push(note('info', 'functions', '「' + multi.map(function (k) { return ROLE_LABEL[k]; }).join('」「') + '」の列が複数あるので足し合わせます。'));
+    if (roles.indexOf('city') < 0 && roles.indexOf('addr') < 0) msgs.push(note('warn', 'warning', '市区町村の列が無いため、前年度のデータから補います。'));
     $('map-msg').innerHTML = msgs.join('');
+    updateNav();
   }
 
   // ═══ 集計 ═══
@@ -538,7 +618,7 @@
     teams.forEach(function (t) {
       if (!t.city && t.prev && MUNI_SET.has(t.prev.city)) {
         t.city = t.prev.city;
-        t.cityNote = t.cityRaw ? '前年度の市区町村（' + t.prev.city + '）を使いました' : '市区町村は前年度のデータから補いました';
+        t.cityNote = t.cityRaw ? '前年度の市区町村を使用' : '市区町村は前年度から補完';
         t.cityErr = '';
       }
     });
@@ -563,21 +643,21 @@
     var tot = totalOf(t);
     if (tot === null || tot === 0) add('err', '人数が入っていません');
     else {
-      if (t.male === null && t.female === null) add('warn', '男女別の人数が分かりません（合計' + tot + '人のみ）。分かる場合は男子・女子に入れてください');
-      if (t.totalDecl !== null && (t.male !== null || t.female !== null) && t.totalDecl !== tot) add('warn', '表の合計（' + t.totalDecl + '人）と男女の和（' + tot + '人）が合いません');
+      if (t.male === null && t.female === null) add('warn', '男女別が不明（合計のみ）');
+      if (t.totalDecl !== null && (t.male !== null || t.female !== null) && t.totalDecl !== tot) add('warn', '表の合計' + t.totalDecl + '人と男女の和' + tot + '人が不一致');
       if (t.prev && t.prev.total > 0) {
         var diff = tot - t.prev.total;
-        if (Math.abs(diff) >= 10 && Math.abs(diff) / t.prev.total >= 0.5) add('warn', '前年度（' + t.prev.total + '人）から' + (diff > 0 ? '+' : '') + diff + '人と大きく変わっています');
+        if (Math.abs(diff) >= 10 && Math.abs(diff) / t.prev.total >= 0.5) add('warn', '前年度 ' + t.prev.total + '人 → ' + tot + '人（大きく変化）');
       }
-      if (tot > 200) add('warn', '人数が多すぎないか確認してください');
+      if (tot > 200) add('warn', '人数が多すぎないか確認');
     }
-    if (t.unknown) add('warn', '性別が読み取れない選手が' + t.unknown + '人いたので男子として数えました');
-    if (dupCount > 1) add('err', '同じチーム名・市区町村の行がほかにもあります。1行にまとめてください');
-    if (t.rows > 1 && mode === 'table') add('info', '表の中に' + t.rows + '行あったので合算しました');
+    if (t.unknown) add('warn', '性別不明の' + t.unknown + '人を男子として数えました');
+    if (dupCount > 1) add('err', '同じチームの行が重複しています');
+    if (t.rows > 1 && mode === 'table') add('info', t.rows + '行を合算');
     var others = (otherIdx.get(normName(t.name)) || []).filter(function (o) { return !t.city || o.city === t.city; });
     if (others.length) {
       var lg = Array.from(new Set(others.map(function (o) { return shortLeague(o.league); })));
-      add('info', 'ほかの団体（' + lg.join('・') + '）にも同じ名前のチームがあります。両方に登録している場合はそのままで構いません');
+      add('info', '他団体（' + lg.join('・') + '）にも同名チームあり');
     }
     return is;
   }
@@ -603,8 +683,6 @@
   }
 
   function renderTeams() {
-    show($('sec-teams'), true);
-    show($('sec-submit'), true);
     var mgr = hasMgr();
     var head = '<thead><tr><th>#</th><th>チーム名</th><th>市区町村</th><th>男子</th><th>女子</th><th>合計</th>' +
       (mgr ? '<th>ﾏﾈｰｼﾞｬｰ</th>' : '') + '<th>前年度</th><th>確認事項</th><th></th></tr></thead>';
@@ -630,10 +708,10 @@
   }
 
   function renderDropped() {
-    show($('drop-box'), dropped.length > 0);
+    $('drop-n').textContent = dropped.length;
     $('drop-list').innerHTML = dropped.map(function (p, i) {
-      return '<li><span>' + esc(p.name) + '</span><span class="muted">' + esc(p.city) + '・前年度 ' + p.total + '人</span>' +
-        '<button class="btn" data-adddrop="' + i + '" style="padding:3px 10px"><span class="msi">add</span>追加</button></li>';
+      return '<li><button class="btn sm" data-adddrop="' + i + '"><span class="msi">add</span>追加</button>' +
+        '<span class="nm">' + esc(p.name) + '</span><span class="muted">' + esc(p.city) + '・前年度 ' + p.total + '人</span></li>';
     }).join('');
   }
 
@@ -665,20 +743,9 @@
       '<span class="k err">要修正<b>' + nErr + '</b></span><span class="k warn">要確認<b>' + nWarn + '</b></span>' +
       (info.totalRows ? '<span class="k">合計行を除外<b>' + info.totalRows + '</b></span>' : '') +
       (info.blank ? '<span class="k">チーム名が空の行を除外<b>' + info.blank + '</b></span>' : '');
+    stats = { nErr: nErr, nWarn: nWarn };
     show($('chk-warn-wrap'), nWarn > 0);
-    gate(nErr, nWarn);
-  }
-
-  function gate(nErr, nWarn) {
-    var reasons = [];
-    if (!teams.length) reasons.push('チームが1件もありません');
-    if (nErr) reasons.push('赤い行（要修正）が ' + nErr + ' 件あります');
-    if (nWarn && !$('chk-warn').checked) reasons.push('オレンジの行の確認にチェックを入れてください');
-    if (dropped.length && !$('chk-drop').checked) reasons.push('「前年度は登録があったが、今回の表に無いチーム」の確認にチェックを入れてください');
-    if (!nk($('rep-name').value)) reasons.push('ご担当者名を入れてください');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nk($('rep-mail').value))) reasons.push('連絡先メールを入れてください');
-    $('btn-submit').disabled = reasons.length > 0;
-    $('submit-msg').innerHTML = reasons.length ? note('warn', 'checklist', '提出の前に：<br>・' + reasons.map(esc).join('<br>・')) : note('ok', 'check_circle', '提出できます。');
+    updateNav();
   }
 
   function bindTeams() {
@@ -702,7 +769,7 @@
       var t = find(b);
       if (!t || !confirm('「' + (t.name || '（名前なし）') + '」の行を削除しますか？')) return;
       teams = teams.filter(function (x) { return x !== t; });
-      if (t.prev) { dropped.push(t.prev); }
+      if (t.prev) { dropped.push(t.prev); $('chk-drop').checked = false; }
       renderTeams();
     });
     $('drop-list').addEventListener('click', function (e) {
@@ -712,6 +779,8 @@
       var r = resolveCity(p.city);
       teams.push({ uid: uidSeq++, name: p.name, cityRaw: p.city, city: r.city, cityNote: '', cityErr: r.err || '', male: null, female: null, totalDecl: null, mgr: null, place: '', hp: '', rows: 1, unknown: 0, bad: [], prev: p, manual: true });
       renderTeams();
+      // 追加したチームは③で人数を入れてもらう
+      goStep(3);
       focusLast();
     });
     $('btn-add').addEventListener('click', function () {
@@ -720,9 +789,14 @@
       focusLast();
     });
     $('only-issues').addEventListener('change', refreshAll);
-    ['chk-drop', 'chk-warn'].forEach(function (id) { $(id).addEventListener('change', refreshAll); });
-    ['rep-name', 'rep-mail'].forEach(function (id) { $(id).addEventListener('input', refreshAll); });
+    ['chk-drop', 'chk-warn'].forEach(function (id) { $(id).addEventListener('change', updateNav); });
+    ['rep-name', 'rep-mail'].forEach(function (id) { $(id).addEventListener('input', updateNav); });
     $('btn-csv').addEventListener('click', downloadCSV);
+    document.addEventListener('click', function (e) { if (e.target.closest('[data-csv]')) { e.preventDefault(); downloadCSV(); } });
+    $('btn-again').addEventListener('click', function () { goStep(3); });
+    $('btn-back').addEventListener('click', function () { if (step > 1) goStep(step - 1); });
+    $('btn-next').addEventListener('click', function () { if (needFor(step)) return; if (step === 5) submit(); else goStep(step + 1); });
+    $('stepper').addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (b && +b.dataset.go < step) goStep(+b.dataset.go); });
     document.querySelectorAll('.mode button').forEach(function (b) {
       b.addEventListener('click', function () {
         if (mode === b.dataset.mode) return;
@@ -732,7 +806,6 @@
         aggregateAndBuild();
       });
     });
-    $('btn-submit').addEventListener('click', submit);
   }
   function focusLast() {
     var rows = document.querySelectorAll('#teams-tbl tbody tr[data-uid]');
@@ -766,11 +839,15 @@
   }
 
   function submit() {
-    var btn = $('btn-submit');
+    var btn = $('btn-next');
     var data = payload();
+    var total = data.teams.reduce(function (s, t) { return s + (t.total || 0); }, 0);
+    $('result').innerHTML = '';
     if (org.demo || !GAS) {
-      $('result').innerHTML = note('warn', 'science', 'お試しモードのため送信していません。実際には次の内容が送信されます（個人情報は含まれません）。') +
-        '<details open><summary class="muted">送信内容</summary><pre>' + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
+      $('done-title').textContent = 'お試しのため、送信はしていません';
+      $('done-msg').innerHTML = data.teams.length + 'チーム・' + total + '人。実際にはこの内容が事務局に届きます（個人情報は含まれません）。' +
+        '<details style="text-align:left;margin-top:12px"><summary class="muted">送信される内容を見る</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto;background:#f6f6f6;padding:8px;border-radius:8px">' + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
+      goStep(6);
       return;
     }
     btn.disabled = true;
@@ -779,16 +856,13 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d || !d.ok) throw new Error(d && d.error ? d.error : '受け付けられませんでした');
-        $('result').innerHTML = note('ok', 'task_alt', '<b>提出を受け付けました。</b>受付番号：' + esc(d.id) + '（' + esc(d.receivedAt || '') + '）<br>' +
-          data.teams.length + 'チーム・合計' + data.teams.reduce(function (s, t) { return s + (t.total || 0); }, 0) + '人。ご協力ありがとうございました。念のため「この内容をCSVで保存」で控えを残しておくことをおすすめします。');
-        btn.innerHTML = '<span class="msi">send</span>もう一度提出する（訂正）';
-        btn.disabled = false;
-        $('result').scrollIntoView({ block: 'center' });
+        $('done-title').textContent = '提出を受け付けました';
+        $('done-msg').innerHTML = data.teams.length + 'チーム・' + total + '人<br>受付番号：<b>' + esc(d.id) + '</b>（' + esc(d.receivedAt || '') + '）<br>ご協力ありがとうございました。';
+        goStep(6);
       })
       .catch(function (e) {
-        $('result').innerHTML = note('err', 'error', '送信できませんでした：' + esc(e.message || e) + '<br>時間をおいてもう一度お試しください。続く場合は「この内容をCSVで保存」したファイルを ' + esc(CFG.CONTACT_EMAIL || '事務局') + ' へお送りください。');
-        btn.innerHTML = '<span class="msi">send</span>この内容で提出する';
-        btn.disabled = false;
+        $('result').innerHTML = note('err', 'error', '送信できませんでした（' + esc(e.message || e) + '）。時間をおいてもう一度お試しください。続く場合は<a href="#" data-csv>内容をCSVで保存</a>して ' + esc(CFG.CONTACT_EMAIL || '事務局') + ' へお送りください。');
+        updateNav();
       });
   }
 
