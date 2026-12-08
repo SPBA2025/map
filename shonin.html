@@ -259,7 +259,24 @@
   .wk-fresh li{display:grid;grid-template-columns:4em minmax(0,1fr);gap:10px;font-size:13px;color:var(--ink-2);padding:6px 0}
   .wk-fresh .wk-rt{color:var(--ink-3);font-weight:600}
   .wk-fresh b{color:var(--spba-navy);font-size:16px}
+  /* SNS・HP タブ */
+  .wk-na{color:var(--ink-3)}
+  .wk-sns li{grid-template-columns:6.5em minmax(0,1fr)}
+  .sn-scroll{overflow-x:auto}
+  .sn-posts{min-width:520px}
+  .sn-posts td+td+td,.sn-posts th+th+th{text-align:right;white-space:nowrap}
+  .sn-posts td a{color:var(--ink);text-decoration:none;font-weight:600}
+  .sn-posts td a:hover{text-decoration:underline}
+  .sn-date{white-space:nowrap;color:var(--ink-3)}
+  .sn-form{margin-top:18px;padding-top:4px;border-top:1px dashed var(--border)}
+  .sn-how{margin:-2px 0 10px}
+  .sn-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 12px;margin-bottom:12px}
+  .sn-fields label{display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--ink-3)}
+  .sn-fields input{font:inherit;font-size:14px;color:var(--ink);padding:7px 9px;border:1.5px solid var(--border);border-radius:8px;background:var(--surface-1);min-width:0}
+  .sn-fields .sn-wide{grid-column:1 / -1}
+  .sn-msg{font-size:12px;color:var(--ink-3);margin-left:10px}
   @media (max-width:560px){
+    .sn-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
     #tabbar{gap:6px}
     #tabbar .tab{flex-direction:column;gap:2px;font-size:12px;padding:7px 2px;white-space:nowrap}
     #tabbar .tab .msi{font-size:20px}
@@ -310,6 +327,7 @@
     <button type="button" class="tab" data-tab="park"><span class="msi">park</span>公園</button>
     <button type="button" class="tab" data-tab="team"><span class="msi">groups</span>チーム</button>
     <button type="button" class="tab" data-tab="access"><span class="msi">insights</span>アクセス</button>
+    <button type="button" class="tab" data-tab="sns"><span class="msi">campaign</span>SNS・HP</button>
   </div>
 
   <!-- 表示切替（承認待ち / 履歴） -->
@@ -337,7 +355,8 @@
 
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="js/shonin-access.js?v=20261208b"></script>
-<script src="js/shonin-week.js?v=20261208b"></script>
-<script src="js/shonin.js?v=20261208c"></script>
+<script src="js/shonin-sns.js?v=20261208"></script>
+<script src="js/shonin-week.js?v=20261208c"></script>
+<script src="js/shonin.js?v=20261208d"></script>
 </body>
 </html>

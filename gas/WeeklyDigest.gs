@@ -63,6 +63,16 @@ function buildWeeklyDigest_() {
       d.misses = (g.misses || []).slice(0, 3);
     } else d.errors.push('アクセスの数字');
   } catch (e) { d.errors.push('アクセスの数字'); }
+
+  // SNS・ホームページ（SnsStats.gs があるときだけ）
+  try {
+    if (typeof snsSummary_ === 'function') {
+      var s = snsSummary_({});
+      if (s.ig && s.ig.ok) d.ig = { f: s.ig.followers, nf: s.ig.newF7, v: (s.ig.t7 || {}).views, vp: (s.ig.t7p || {}).views };
+      if (s.x && s.x.ok && s.x.weeks && s.x.weeks.length) d.xw = s.x.weeks;
+      if (s.hp && s.hp.ok) d.hp = s.hp.totals;
+    }
+  } catch (e) { /* 無くても送る */ }
   return d;
 }
 
@@ -83,6 +93,10 @@ function digestFacts_(d) {
     facts.push({ title: 'マップの訪問者（7日）', value: d.u7 + '人' + digestDiff_(d.u7, d.u7p, '人') });
     facts.push({ title: 'ページの表示（7日）', value: d.v7 + '回' + digestDiff_(d.v7, d.v7p, '回') });
   }
+  if (d.ig) facts.push({ title: 'Instagram', value: 'フォロワー ' + d.ig.f + '人（7日で+' + (d.ig.nf || 0) + '人）・表示 ' + (d.ig.v == null ? '-' : d.ig.v + '回' + digestDiff_(d.ig.v, d.ig.vp, '回')) });
+  if (d.xw) facts.push({ title: 'X', value: 'フォロワー ' + (d.xw[0].f == null ? '-' : d.xw[0].f + '人') + '・表示 ' + (d.xw[0].imp == null ? '-' : d.xw[0].imp + '回') + '（' + d.xw[0].w.slice(5).replace('-', '/') + 'までの週）' });
+  else if (typeof snsSummary_ === 'function') facts.push({ title: 'X', value: '今週の数字が未入力です（承認ページの SNS・HP タブから）' });
+  if (d.hp) facts.push({ title: 'ホームページ（7日）', value: '訪問者 ' + d.hp.u7 + '人' + digestDiff_(d.hp.u7, d.hp.u7p, '人') + '・表示 ' + d.hp.v7 + '回' });
   if (d.misses && d.misses.length) facts.push({ title: '見つからなかった検索', value: d.misses.map(function (m) { return m.n + '（' + m.x + '回）'; }).join('、') });
   return facts;
 }

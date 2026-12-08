@@ -51,6 +51,14 @@ GA4（G-FBG0XHM8JM）
   - これまでの更新：チーム GAS 既定の GET（承認済みの差分）の件数と、公園の承認件数。チームごとの更新日は元データに無いので「1年以上前」の判定はしていない
 - 週1回の Teams まとめ：`gas/WeeklyDigest.gs`（チーム GAS に追加）。`previewWeeklyDigest` で内容だけ確認、`setupWeeklyDigestTrigger` で毎週月曜 8時台に `weeklyDigest` が `TEAMS_WEBHOOK_URL` へ送る。止めるときは `removeWeeklyDigestTrigger`。
 
+### SNS・HP タブ（2026-12-08〜）
+
+- `js/shonin-sns.js` ← チーム GAS の `?action=sns&token=合言葉`（`gas/SnsStats.gs`、1時間キャッシュ）
+- **Instagram**：graph.instagram.com（Instagram ログイン版 API）から自動。スクリプト プロパティ `IG_STATS_TOKEN`（長期トークン）が必要。`setupSnsTriggers` で毎週日曜にトークンを延ばす（`refreshIgStatsToken`）
+- **X**：無料の API では数字が取れないため、事務局が週1回 SNS・HP タブの欄から入れる（POST `xEntry` → シート「X記録」。同じ週を入れ直すと後のほうを使う）
+- **ホームページ**（Wix・saitamabaseball.com）：GA4 が未導入。協議会 HP 用の GA4 プロパティを作り、Wix の「マーケティング連携 → Google アナリティクス」に測定ID を入れ、スクリプト プロパティ `HP_GA4_PROPERTY_ID` に数字のプロパティID を入れると出る
+- 今週タブと週1回の Teams まとめにも1行ずつ出る
+
 ## 表示する数字
 
 | 項目 | 内容 |

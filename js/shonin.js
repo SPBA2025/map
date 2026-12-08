@@ -16,7 +16,7 @@
 
   var TOKEN_KEY = 'spba_admin_token';
   var token = '';
-  var currentTab = 'week';       // 'week'（今週・最初に開く） | 'park' | 'team' | 'access'
+  var currentTab = 'week';       // 'week'（今週・最初に開く） | 'park' | 'team' | 'access' | 'sns'
   var loadSeq = 0;               // タブを素早く切り替えたとき、古い応答で上書きしないための番号
   var currentView = 'pending';   // 'pending'（承認待ち） | 'history'（履歴）
 
@@ -59,7 +59,7 @@
   function showTabs() {
     var tb = $('tabbar'); if (tb) tb.style.display = 'flex';
     // 今週・アクセスタブには「承認待ち／履歴」の切り替えがない
-    var vb = $('viewbar'); if (vb) vb.style.display = (currentTab === 'access' || currentTab === 'week') ? 'none' : 'flex';
+    var vb = $('viewbar'); if (vb) vb.style.display = (currentTab === 'access' || currentTab === 'week' || currentTab === 'sns') ? 'none' : 'flex';
   }
   function hideTabs() {
     var tb = $('tabbar'); if (tb) tb.style.display = 'none';
@@ -176,6 +176,18 @@
         setStatus: setStatus,
         isStale: function () { return seq !== loadSeq; },
         goTab: goTab
+      });
+      return;
+    }
+    if (currentTab === 'sns') {
+      if (!window.ShoninSns) { setStatus('SNS・HP の部品を読み込めませんでした。ページを再読み込みしてください。', false); return; }
+      window.ShoninSns.load({
+        url: teamUrl(),
+        token: token,
+        fresh: fromRefreshBtn === true,
+        onTokenError: onTokenError,
+        setStatus: setStatus,
+        isStale: function () { return seq !== loadSeq; }
       });
       return;
     }
