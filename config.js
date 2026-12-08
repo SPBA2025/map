@@ -38,6 +38,9 @@ window.APP_CONFIG = {
   //   - 下記 entry ID は、フォームにプリフィルする5項目。フォーム作成後に実IDを設定する
   //       種別=修正/新規 ／ チーム名 ／ 市区町村 ／ 緯度 ／ 経度
   TEAM_GAS_URL: 'https://script.google.com/macros/s/AKfycbyW4Cz8wMpQEadxDxgvcE1c4ynFIEVmqiywFA2bddR-IcvwlT3IZDL8nAbqY5IntvgsZw/exec', // TeamCode.gs ウェブアプリ
+  // チームの新着投稿（Instagram）: TEAM_GAS_URL の action=igFeed（gas/InstaFeed.gs）を表示する。
+  //   false にすると出さない。GAS 側が未設定のあいだは投稿が0件なので、true のままでも何も表示されない。
+  TEAM_IG_FEED: true,
   TEAM_FORM_ENTRY_TYPE: 'entry.1594720036', // 種別（修正/新規）
   TEAM_FORM_ENTRY_NAME: 'entry.1520807350', // チーム名
   TEAM_FORM_ENTRY_CITY: 'entry.1217165201', // 市区町村

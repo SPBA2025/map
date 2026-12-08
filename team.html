@@ -106,7 +106,7 @@
 </script>
 <link rel="stylesheet" href="css/tokens.css?v=20260612">
 <link rel="stylesheet" href="css/common.css?v=20260613b">
-<link rel="stylesheet" href="css/team-map.css?v=20261111">
+<link rel="stylesheet" href="css/team-map.css?v=20261208">
 </head>
 <body data-page="team">
 <!-- SITE HEADER (協議会戻り動線) -->
@@ -217,10 +217,24 @@
       <button class="mab" id="btn-area-filter-clear" onclick="clearAreaFilter()" aria-label="絞込を解除">
         <span class="mab-icon msi">undo</span><span class="mab-label">絞込を解除</span>
       </button>
+      <button class="mab" id="btn-ig-feed" type="button" aria-label="チームの新着投稿を表示" hidden>
+        <span class="mab-icon msi">photo_camera</span><span class="mab-label">新着投稿</span>
+      </button>
       <button class="mab" id="btn-share" onclick="window.shareCurrentView && window.shareCurrentView()" aria-label="現在の表示状態をリンク共有">
         <span class="mab-icon msi">share</span><span class="mab-label">共有</span>
       </button>
     </div>
+    <!-- チームの新着投稿（Instagram）: js/ig-feed.js -->
+    <section id="ig-feed" aria-labelledby="igf-title" hidden>
+      <div class="igf-head">
+        <span class="msi igf-icon" aria-hidden="true">photo_camera</span>
+        <div class="igf-ttl"><h2 id="igf-title">チームの新着投稿</h2><div id="igf-scope"></div></div>
+        <button type="button" class="igf-close" aria-label="新着投稿を閉じる"><span class="msi" aria-hidden="true">close</span></button>
+      </div>
+      <div id="igf-list"></div>
+      <button type="button" id="igf-more" hidden>もっと見る</button>
+      <p class="igf-foot">各チームのInstagram（プロアカウント）の公開投稿です。タップするとInstagramで開きます。</p>
+    </section>
   </div>
   <!-- SIDEBAR -->
   <div id="sidebar">
@@ -534,13 +548,14 @@
   </button>
 </div>
 <!-- チームデータを外部ファイル化（初期HTMLサイズ削減のため） -->
-<script src="data/teams-data.js?v=20261111"></script>
+<script src="data/teams-data.js?v=20261126"></script>
 <!-- 公園データ（チーム→近くのキャッチボールできる公園の表示用） -->
 <script src="data/parks-data.js?v=20260716b" defer></script>
 <!-- 境界 GeoJSON（市町村 / さいたま市の区） -->
 <script src="data/geo-cities.js?v=20260612"></script>
 <script src="data/geo-wards.js?v=20260612"></script>
-<script src="js/team-map.js?v=20261111"></script>
+<script src="js/ig-feed.js?v=20261127"></script>
+<script src="js/team-map.js?v=20261208"></script>
 
 <!-- SITE FOOTER -->
 <footer id="site-footer" role="contentinfo">
@@ -553,6 +568,8 @@
     <span class="ft-sep" aria-hidden="true"></span>
     <!-- ナビ系（恒常リンク） -->
     <nav class="ft-group" aria-label="サイト案内">
+      <a href="/area/">市町村から探す</a>
+      <a href="/team-kit.html">チームの方へ</a>
       <a id="footer-saitamabaseball" href="https://www.saitamabaseball.com">協議会サイト</a>
       <a id="footer-contact" href="https://www.saitamabaseball.com/contact-8">お問い合わせ</a>
       <a href="/privacy.html">プライバシー</a>
@@ -591,7 +608,7 @@
 </footer>
 
 <!-- 設定ファイルとアナリティクス基盤の読み込み -->
-<script src="config.js?v=20260619c"></script>
+<script src="config.js?v=20261127"></script>
 <script src="analytics.js?v=20260717"></script>
 <script src="cookie-consent.js?v=20260612"></script>
 <script src="toast.js?v=20260612"></script>

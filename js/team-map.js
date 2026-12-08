@@ -1791,6 +1791,9 @@ window.initMap = function() {
         <a href="javascript:void(0)" class="pu-report" data-team-name="${e(t.name)}" data-city="${e(t.city)}" data-lat="${t.lat||''}" data-lng="${t.lng||''}" onclick="window.reportTeamInfo && window.reportTeamInfo(this.dataset.teamName, this.dataset.city, this.dataset.lat, this.dataset.lng)">
           <span class="msi" style="font-size:12px;vertical-align:-2px">edit_note</span>情報の修正を提案
         </a>
+        <a href="/team-kit.html?team=${encodeURIComponent(t.name)}&tcity=${encodeURIComponent(t.city)}" class="pu-report pu-kit" data-kit-team="${e(t.name)}" data-kit-city="${e(t.city)}">
+          <span class="msi" style="font-size:12px;vertical-align:-2px">qr_code_2</span>チームの方へ：QR・バッジ
+        </a>
       </div>
       <button type="button" class="pu-close-bar" onclick="window.closeMapPopup()">閉じる</button>
     </div>`;
@@ -3089,6 +3092,7 @@ window.initMap = function() {
     }
     document.getElementById('nbp-dist').textContent =
       withDist.length ? `最寄り ${withDist[0].km < 1 ? Math.round(withDist[0].km*1000)+'m' : withDist[0].km.toFixed(1)+'km'}` : '';
+    if (window.IgFeed) { try { window.IgFeed.nearby(body, lat, lng); } catch(e){} }
     document.getElementById('nearby-panel').classList.add('open');
     if (!usedFallback) { map.setCenter({lat, lng}); map.setZoom(13); }
   }
@@ -3199,6 +3203,7 @@ window.initMap = function() {
   window.closeNearby = function() {
     document.getElementById('nearby-panel').classList.remove('open');
     _exitTapMode();
+    if (window.IgFeed) { try { window.IgFeed.panelClosed(); } catch(e){} }
   };
   // ══════════════════════════════════════════
   // 市区町村フィルター
@@ -3678,6 +3683,23 @@ window.initMap = function() {
   })();
 
   // ══════════════════════════════════════════
+  // チームの新着投稿（Instagram） — 本体は js/ig-feed.js
+  //   GAS の action=igFeed（InstaFeed.gs）が返す最新投稿を、右下カードと近くのチームパネルに出す。
+  //   APP_CONFIG.TEAM_IG_FEED が false なら出さない。
+  // ══════════════════════════════════════════
+  (function initIgFeed() {
+    var cfg = window.APP_CONFIG || {};
+    if (!window.IgFeed || cfg.TEAM_IG_FEED === false || !cfg.TEAM_GAS_URL) return;
+    window.IgFeed.start({
+      url: cfg.TEAM_GAS_URL,
+      teams: function(){ return teamData; },
+      coords: _teamBestCoords,
+      km: haversineKm,
+      esc: _escHtml,
+    });
+  })();
+
+  // ══════════════════════════════════════════
   // ディープリンク（承認ページ「マップで確認」用）
   //   ?team=名前&city=市区町村 → 該当チームのポップアップを開く
   //   ?ll=緯度,経度            → その地点へ移動（新規チーム提案の位置確認）
@@ -3710,8 +3732,12 @@ window.initMap = function() {
   (function handleTeamDeepLink() {
     let q = null;
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
-    const name = q.get('team'), city = q.get('tcity') || '', ll = q.get('ll');  // cityは共有機能の既存パラメータと衝突するためtcity
-    if (!name && !ll) return;
+    let name = q.get('team'), city = q.get('tcity') || '';  // cityは共有機能の既存パラメータと衝突するためtcity
+    const ll = q.get('ll'), tk = q.get('tk');
+    // ?tk=短いID（掲載キットのQR・リンク用）: チーム名と市町村から作る FNV-1a ハッシュ（team-kit.html と同じ計算）
+    const nk = s => String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase();
+    const tkOf = t => { let h = 0x811c9dc5; const s = nk(t.name) + '|' + nk(t.city); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
+    if (!name && !ll && !tk) return;
     window.__deepLinkView = true;   // 初期の県全域フィットを抑止（initMap の _fitSaitama が参照）
     const norm = s => String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase();
     const MAX_TRIES = 25;           // 遅い回線・端末でも地図とデータの準備を待つ（約17秒）
@@ -3719,6 +3745,12 @@ window.initMap = function() {
     let tries = 0;
     const attempt = () => {
       tries++;
+      if (!name && tk) {   // チームデータの読み込みを待ってから短いIDを解決する
+        const hit = teamData.length ? teamData.find(t => tkOf(t) === tk) : null;
+        if (hit) { name = hit.name; city = hit.city; }
+        else if (!teamData.length && tries < MAX_TRIES) { setTimeout(attempt, 700); return; }
+        else { giveUp(); return; }
+      }
       if (!name && ll) {
         const map = window.__gmap;
         const p = ll.split(',').map(Number);
@@ -3751,6 +3783,8 @@ window.initMap = function() {
     sc.addEventListener('keydown', upd);
   })();
   document.addEventListener('click', function(e) {
+    const k = e.target.closest('[data-kit-team]');
+    if (k && window.Analytics && window.Analytics.listItemClick) window.Analytics.listItemClick('kit_popup', { id: '', name: k.dataset.kitTeam || '', city: k.dataset.kitCity || '' });
     const a = e.target.closest('[data-xpark]');
     if (a && window.Analytics && window.Analytics.listItemClick) window.Analytics.listItemClick('xpark_popup', { id: '', name: a.dataset.xpark || '' });
   });
