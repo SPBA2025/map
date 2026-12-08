@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<link rel="icon" type="image/png" href="logo.png">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1b2842">
+<title>競技者数の提出（各団体の代表者用）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block">
+<link rel="stylesheet" href="css/tokens.css?v=20260612">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--surface);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue','Hiragino Kaku Gothic ProN',Meiryo,sans-serif;line-height:1.6;min-height:100vh}
+  .msi{font-family:'Material Symbols Rounded';font-weight:400;font-style:normal;display:inline-block;line-height:1;letter-spacing:normal;text-transform:none;white-space:nowrap;font-feature-settings:'liga';-webkit-font-smoothing:antialiased;vertical-align:middle;user-select:none}
+  button,input,select,textarea{font-family:inherit}
+
+  #hd{background:var(--spba-navy);color:var(--spba-cream);padding:13px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:10;box-shadow:0 1px 4px rgba(27,40,66,0.2)}
+  #hd img{width:30px;height:30px;border-radius:50%;background:#fff}
+  #hd .t{font-weight:700;font-size:15px;line-height:1.25}
+  #hd .s{font-size:11px;opacity:.85}
+
+  main{max-width:1080px;margin:0 auto;padding:16px 14px 64px}
+  .card{background:var(--surface-1);border:1px solid var(--border);border-radius:14px;padding:18px 18px 20px;margin-bottom:16px;box-shadow:var(--shadow-card)}
+  .card h2{margin:0 0 4px;font-size:16px;display:flex;align-items:center;gap:8px}
+  .card h2 .no{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--spba-navy);color:#fff;font-size:13px}
+  .lead{font-size:13px;color:var(--ink-3);margin:0 0 12px}
+  .hidden{display:none!important}
+  .muted{color:var(--ink-3);font-size:12px}
+
+  .org{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+  .org .name{font-size:18px;font-weight:700}
+  .note{border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0 0}
+  .note.info{background:#eef4ff;border:1px solid #c9dafc}
+  .note.warn{background:#fff6e8;border:1px solid #f3d29a}
+  .note.err{background:#fdeeee;border:1px solid #f1b9bd;color:#8a1520}
+  .note.ok{background:#eaf8f0;border:1px solid #a8dfc0}
+  .note .msi{font-size:18px;margin-right:4px}
+
+  #drop{border:2px dashed #9fb3d6;border-radius:12px;padding:26px 14px;text-align:center;background:#f8faff;cursor:pointer;transition:background-color .15s}
+  #drop.over{background:#e6eeff}
+  #drop .msi{font-size:36px;color:var(--action)}
+  #drop .big{font-weight:700;font-size:15px;margin-top:4px}
+  .or{text-align:center;font-size:12px;color:var(--ink-3);margin:10px 0}
+  textarea{width:100%;min-height:96px;border:1px solid var(--border);border-radius:10px;padding:10px;font-size:13px}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+  .btn{display:inline-flex;align-items:center;gap:6px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)}
+  .btn:hover{background:var(--surface-2)}
+  .btn.primary{background:var(--spba-navy);color:#fff;border-color:var(--spba-navy)}
+  .btn.primary:hover{background:#243757}
+  .btn.primary:disabled{background:#9aa3b5;border-color:#9aa3b5;cursor:not-allowed}
+  .btn .msi{font-size:18px}
+  .privacy{display:flex;gap:8px;align-items:flex-start;font-size:12px;color:#0f5132;background:#eaf8f0;border:1px solid #a8dfc0;border-radius:10px;padding:8px 10px;margin-top:12px}
+  .privacy .msi{font-size:18px}
+
+  .mode{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden}
+  .mode button{border:none;background:#fff;padding:7px 14px;font-size:13px;cursor:pointer}
+  .mode button.on{background:var(--spba-navy);color:#fff;font-weight:700}
+
+  .tblwrap{overflow:auto;border:1px solid var(--border);border-radius:10px;margin-top:10px;max-height:560px}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{border-bottom:1px solid #eee;padding:6px 8px;text-align:left;vertical-align:top;white-space:nowrap}
+  thead th{position:sticky;top:0;background:#f4f6fa;z-index:1;font-size:12px}
+  #map-tbl select{font-size:12px;padding:3px;border-radius:6px;border:1px solid var(--border);max-width:180px}
+  #map-tbl td.role-person{color:#999}
+  #map-tbl th.h-head{font-weight:700}
+  .samp{color:var(--ink-3);max-width:160px;overflow:hidden;text-overflow:ellipsis}
+
+  .sum{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 6px}
+  .sum .k{background:var(--surface-2);border-radius:10px;padding:6px 12px;font-size:12px}
+  .sum .k b{font-size:16px;margin-left:4px}
+  .sum .k.err b{color:var(--spba-red)}
+  .sum .k.warn b{color:var(--caution)}
+  #teams-tbl input[type=text]{width:190px}
+  #teams-tbl input[type=number]{width:64px}
+  #teams-tbl input,#teams-tbl select{font-size:13px;padding:4px 6px;border:1px solid var(--border);border-radius:6px}
+  #teams-tbl tr.lv-err td{background:#fff5f5}
+  #teams-tbl tr.lv-err td:first-child{box-shadow:inset 4px 0 0 var(--spba-red)}
+  #teams-tbl tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 var(--spba-orange)}
+  #teams-tbl input.bad,#teams-tbl select.bad{border-color:var(--spba-red);background:#fff}
+  .iss{white-space:normal;min-width:260px;font-size:12px}
+  .iss div{margin:1px 0}
+  .iss .err{color:#a3121f;font-weight:600}
+  .iss .warn{color:#9a4a00}
+  .iss .info{color:var(--ink-3)}
+  .tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 8px;font-weight:700}
+  .tag.cont{background:#e6f4ea;color:#17663a}
+  .tag.new{background:#e8efff;color:#1a3fa0}
+  .raw{font-size:11px;color:var(--ink-3)}
+  .del{border:none;background:none;color:#999;cursor:pointer;padding:2px}
+  .del:hover{color:var(--spba-red)}
+  .drop-list{margin:8px 0 0;padding:0 4px 0 0;list-style:none;font-size:13px;max-height:320px;overflow:auto}
+  .drop-list li{display:flex;gap:10px;align-items:center;padding:5px 0;border-bottom:1px dashed #eee;flex-wrap:wrap}
+  label.chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;margin-top:10px;cursor:pointer}
+  label.chk input{margin-top:3px}
+  .form{display:grid;grid-template-columns:140px 1fr;gap:8px 12px;align-items:center;max-width:620px}
+  .form input,.form textarea{border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:14px;width:100%}
+  .req{color:var(--spba-red);font-size:11px;margin-left:4px}
+  #result pre{white-space:pre-wrap;font-size:11px;max-height:260px;overflow:auto;background:#f6f6f6;padding:8px;border-radius:8px}
+  @media (max-width:640px){.form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header id="hd">
+  <img src="logo.png" alt="">
+  <div>
+    <div class="t">競技者数の提出 <span id="hd-year"></span></div>
+    <div class="s">埼玉県野球協議会 ／ 各団体の代表者用</div>
+  </div>
+</header>
+
+<main>
+  <!-- 団体 -->
+  <section class="card" id="sec-org">
+    <div id="org-loading" class="muted"><span class="msi">progress_activity</span> 読み込み中…</div>
+    <div id="org-box" class="hidden">
+      <div class="org">
+        <span class="name" id="org-name"></span>
+        <span class="muted" id="org-status"></span>
+      </div>
+      <div id="org-msg"></div>
+    </div>
+    <div id="demo-box" class="hidden">
+      <div class="note warn"><span class="msi">science</span><b>お試しモード</b>：送信はされません。団体を選ぶと、2025年度のデータと照合する動きを確認できます。</div>
+      <div class="row"><select id="demo-org"></select></div>
+    </div>
+    <div id="org-err" class="note err hidden"></div>
+  </section>
+
+  <!-- 1. 読み込み -->
+  <section class="card hidden" id="sec-load">
+    <h2><span class="no">1</span>手元のデータを読み込む</h2>
+    <p class="lead">お手元のExcel・CSVを<b>形式を変えずに</b>そのまま読み込んでください。チームごとの人数表でも、選手の名簿でも構いません。</p>
+    <div id="drop" tabindex="0" role="button" aria-label="ファイルを選ぶ">
+      <span class="msi">upload_file</span>
+      <div class="big">ここにファイルをドラッグ、またはクリックして選ぶ</div>
+      <div class="muted">Excel（.xlsx / .xls）・CSV に対応</div>
+    </div>
+    <input type="file" id="file" accept=".xlsx,.xls,.xlsm,.csv,.txt" class="hidden">
+    <div class="or">または、Excelの表をコピーして貼り付け</div>
+    <textarea id="paste" placeholder="Excelで表の範囲を選んでコピーし、ここに貼り付けて「読み込む」を押してください"></textarea>
+    <div class="row">
+      <button class="btn" id="btn-paste"><span class="msi">content_paste</span>貼り付けた表を読み込む</button>
+      <span class="muted">手元に表が無い場合は <a href="#" id="dl-template">記入用の様式（CSV）</a> をお使いください。</span>
+    </div>
+    <div class="privacy"><span class="msi">lock</span><div>読み込んだファイルは<b>このパソコンの中だけで</b>処理します。選手の氏名・生年月日などの個人情報は、チームごとの人数を数えるのに使うだけで<b>送信しません</b>。送信するのはチーム名・市区町村・人数（と活動場所・HP）だけです。</div></div>
+    <div id="load-msg"></div>
+  </section>
+
+  <!-- 2. 読み取り結果 -->
+  <section class="card hidden" id="sec-map">
+    <h2><span class="no">2</span>読み取り方の確認</h2>
+    <p class="lead" id="map-lead"></p>
+    <div class="row" id="sheet-row"><span class="muted">シート：</span><select id="sheet-sel"></select></div>
+    <div class="row">
+      <span class="muted">この表は</span>
+      <div class="mode" role="group" aria-label="表の形式">
+        <button data-mode="table">1行＝1チーム（人数表）</button>
+        <button data-mode="roster">1行＝1人（選手名簿）</button>
+      </div>
+      <span class="muted">として読み取りました。違う場合は切り替えてください。</span>
+    </div>
+    <div id="map-msg"></div>
+    <p class="muted" style="margin:12px 0 0">各列が何を表すかを自動で判定しました。違っている列だけ、見出しの下のプルダウンで直してください。</p>
+    <div class="tblwrap" style="max-height:340px"><table id="map-tbl"></table></div>
+  </section>
+
+  <!-- 3. チームの確認 -->
+  <section class="card hidden" id="sec-teams">
+    <h2><span class="no">3</span>チームごとの人数の確認</h2>
+    <p class="lead">前年度（2025年度）の登録と照合しました。<b style="color:var(--spba-red)">赤い行</b>は直さないと提出できません。<b style="color:var(--caution)">オレンジの行</b>は内容を確認してください。表の中で直接直せます。</p>
+    <div class="sum" id="sum"></div>
+    <div class="row">
+      <label class="chk" style="margin:0"><input type="checkbox" id="only-issues">確認が必要な行だけ表示</label>
+      <button class="btn" id="btn-add"><span class="msi">add</span>チームを追加</button>
+      <button class="btn" id="btn-csv"><span class="msi">download</span>この内容をCSVで保存</button>
+    </div>
+    <div class="tblwrap"><table id="teams-tbl"></table></div>
+
+    <div id="drop-box" class="hidden">
+      <h3 style="font-size:14px;margin:18px 0 2px">前年度は登録があったが、今回の表に無いチーム</h3>
+      <p class="muted" style="margin:0">今年度も活動しているチームは「追加」を押して人数を入れてください。解散・休部・他団体への移籍などで今年度の登録が無い場合はそのままで構いません。</p>
+      <ul class="drop-list" id="drop-list"></ul>
+      <label class="chk"><input type="checkbox" id="chk-drop">上の一覧に残っているチームは、今年度は登録が無いことを確認しました</label>
+    </div>
+  </section>
+
+  <!-- 4. 提出 -->
+  <section class="card hidden" id="sec-submit">
+    <h2><span class="no">4</span>提出</h2>
+    <p class="lead" id="base-date"></p>
+    <div class="form">
+      <label for="rep-name">ご担当者名<span class="req">必須</span></label><input id="rep-name" type="text" autocomplete="name">
+      <label for="rep-mail">連絡先メール<span class="req">必須</span></label><input id="rep-mail" type="email" autocomplete="email" placeholder="内容の確認でご連絡する場合があります">
+      <label for="rep-note">事務局への連絡</label><textarea id="rep-note" style="min-height:64px" placeholder="例：マネージャーは人数に含めていません／○○チームは来月合併予定 など"></textarea>
+    </div>
+    <label class="chk hidden" id="chk-warn-wrap"><input type="checkbox" id="chk-warn">オレンジの行（要確認）の内容を確認しました</label>
+    <div id="submit-msg"></div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn primary" id="btn-submit" disabled><span class="msi">send</span>この内容で提出する</button>
+      <span class="muted">提出後に間違いに気づいた場合は、同じURLからもう一度提出してください（最新の提出が使われます）。</span>
+    </div>
+    <div id="result"></div>
+  </section>
+</main>
+
+<!-- SheetJS（Excel読み込み。ブラウザ内で処理し、ファイルはどこにも送信しない） -->
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<script src="config.js?v=20261208"></script>
+<script src="data/saitama-muni.js?v=20260618"></script>
+<script src="data/teams-data.js?v=20261111"></script>
+<script src="js/koushin.js?v=20261208"></script>
+</body>
+</html>

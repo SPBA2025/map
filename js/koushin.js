@@ -1,0 +1,823 @@
+/**
+ * koushin.js — 競技者数の提出ページ（各団体の代表者用）
+ *
+ * 流れ: 団体の確認（専用URLのトークン）→ 手元のExcel/CSV/貼り付けを読み込む
+ *       → 見出し行・列の意味・表の形式（人数表 or 選手名簿）を自動判別
+ *       → チームごとに集計し、前年度（teams-data.js）と照合・入力チェック
+ *       → 赤い行（エラー）が無くなったら提出（GAS: gas/SurveyCode.gs）
+ *
+ * 個人情報の扱い: ファイルはブラウザの中だけで読む。選手名簿の氏名などは人数を数えるのに使うだけで、
+ *                 送信するのはチーム名・市区町村・人数・活動場所・HP のみ。
+ */
+(function () {
+  'use strict';
+
+  var CFG = window.APP_CONFIG || {};
+  var GAS = CFG.SURVEY_GAS_URL || '';
+  var YEAR = CFG.SURVEY_YEAR || 2026;
+  var PREV_YEAR = YEAR - 1;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var nk = function (s) { return String(s == null ? '' : s).normalize('NFKC').replace(/ /g, ' ').trim(); };
+  var show = function (el, on) { el.classList.toggle('hidden', !on); };
+  var note = function (lv, icon, html) { return '<div class="note ' + lv + '"><span class="msi">' + icon + '</span>' + html + '</div>'; };
+
+  // お試しモードの団体（照合キー＝teams-data.js の所属名に含まれる文字列）
+  var DEMO_ORGS = [
+    { name: '埼玉県野球連盟（一般）', keys: ['埼玉県野球連盟（一般）'] },
+    { name: '埼玉県野球連盟（学童）', keys: ['学童'] },
+    { name: '埼玉県スポーツ少年団野球部会', keys: ['スポーツ少年団', 'スポ少'] },
+    { name: '埼玉県中学校体育連盟野球専門部', keys: ['中学校体育連盟'] },
+    { name: '埼玉県高等学校野球連盟', keys: ['高等学校野球連盟'] },
+    { name: '全日本女子野球連盟 埼玉県支部', keys: ['女子野球連盟'] },
+    { name: '埼玉県野球協会', keys: ['埼玉県野球協会'] },
+    { name: 'ボーイズリーグ 埼玉県支部', keys: ['ボーイズリーグ'] },
+    { name: 'リトルシニア関東連盟 北関東支部', keys: ['リトルシニア'] },
+    { name: '全日本少年硬式野球連盟（ヤング）', keys: ['ヤング'] },
+    { name: '日本ポニーベースボール協会 関東連盟', keys: ['ポニー'] },
+    { name: '埼玉県内の大学', keys: ['大学'] }
+  ];
+
+  // ═══ 市区町村 ═══
+  var MUNI = Object.keys(window.SAITAMA_MUNI || {}).filter(function (c) { return c !== '11100'; })
+    .map(function (c) { return window.SAITAMA_MUNI[c]; });
+  var MUNI_SET = new Set(MUNI);
+  var MUNI_BY_LEN = MUNI.slice().sort(function (a, b) { return b.length - a.length; });
+  var WARDS = MUNI.filter(function (n) { return n.indexOf('さいたま市') === 0; });
+  // 合併前の旧市町村名 → 現在の市町村
+  var OLD_NAMES = {
+    '岩槻市': 'さいたま市岩槻区', '与野市': 'さいたま市中央区', '鳩ヶ谷市': '川口市', '上福岡市': 'ふじみ野市', '大井町': 'ふじみ野市',
+    '白岡町': '白岡市', '騎西町': '加須市', '北川辺町': '加須市', '大利根町': '加須市', '菖蒲町': '久喜市', '栗橋町': '久喜市',
+    '鷲宮町': '久喜市', '川里町': '鴻巣市', '吹上町': '鴻巣市', '妻沼町': '熊谷市', '大里町': '熊谷市', '江南町': '熊谷市',
+    '岡部町': '深谷市', '川本町': '深谷市', '花園町': '深谷市', '児玉町': '本庄市', '吉田町': '秩父市', '荒川村': '秩父市',
+    '大滝村': '秩父市', '両神村': '小鹿野町', '名栗村': '飯能市', '都幾川村': 'ときがわ町', '玉川村': 'ときがわ町',
+    '庄和町': '春日部市', '南河原村': '行田市'
+  };
+  var UNSPLIT = ['浦和市', '大宮市'];   // 区が決められない旧市
+  var DISTRICT_RE = /^(南埼|南埼玉|北埼|北埼玉|入間西|入間東|入間|比企|北葛|北葛飾|北足立|児玉|大里|秩父郡|東部|西部|南部|北部|県南|県北|県央|埼玉県)(地区|支部|郡)?$/;
+
+  function resolveCity(raw) {
+    var s = nk(raw).replace(/\s/g, '').replace(/ケ(島|谷)/g, 'ヶ$1').replace(/^埼玉県(?=.)/, '');
+    if (!s) return { city: '', err: '市区町村が空欄です' };
+    if (MUNI_SET.has(s)) return { city: s };
+    var m = MUNI_BY_LEN.find(function (n) { return s.indexOf(n) >= 0; });
+    if (m) return { city: m, note: '「' + nk(raw) + '」から市区町村を取り出しました' };
+    if (s.indexOf('さいたま市') === 0) {
+      var w = WARDS.find(function (n) { return s.indexOf(n.replace(/区$/, '')) === 0; });
+      if (w) return { city: w };
+      return { city: '', err: 'さいたま市は区まで選んでください' };
+    }
+    for (var old in OLD_NAMES) {
+      if (s.indexOf(old) >= 0) return { city: OLD_NAMES[old], note: '旧地名「' + old + '」を' + OLD_NAMES[old] + 'に直しました' };
+    }
+    if (UNSPLIT.some(function (o) { return s.indexOf(o) >= 0; })) return { city: '', err: '旧市名です。さいたま市の区を選んでください' };
+    var bare = MUNI.find(function (n) { return n.replace(/(市|町|村)$/, '') === s || n === 'さいたま市' + s; });
+    if (bare) return { city: bare };
+    if (DISTRICT_RE.test(s)) return { city: '', err: '「' + nk(raw) + '」は地区・支部名です。市区町村を選んでください' };
+    return { city: '', err: '「' + nk(raw) + '」を市区町村として読み取れません' };
+  }
+
+  // ═══ チーム名の正規化（scripts/merge-dup-teams.js と同じ） ═══
+  var SMALL_KANA = { 'ァ': 'ア', 'ィ': 'イ', 'ゥ': 'ウ', 'ェ': 'エ', 'ォ': 'オ', 'ャ': 'ヤ', 'ュ': 'ユ', 'ョ': 'ヨ', 'ッ': 'ツ' };
+  function normName(name) {
+    return String(name).normalize('NFKC')
+      .replace(/[ァィゥェォャュョッ]/g, function (c) { return SMALL_KANA[c]; })
+      .replace(/(野球スポーツ少年団|スポーツ少年団|少年野球クラブ|少年野球部|少年野球団|少年団|野球部|野球クラブ|ベースボールクラブ|[\s　])/g, '')
+      .toUpperCase();
+  }
+  function sameTeam(a, b) {
+    if (a === b) return true;
+    var s = a.length <= b.length ? a : b, l = a.length <= b.length ? b : a;
+    return s.length >= 3 && l.indexOf(s) >= 0;
+  }
+
+  // ═══ 列の意味 ═══
+  var ROLES = [
+    { k: 'skip', l: '使わない' },
+    { k: 'team', l: 'チーム名' },
+    { k: 'city', l: '市区町村' },
+    { k: 'addr', l: '住所（市町村を取り出す）', mode: 'table' },
+    { k: 'male', l: '男子の人数', mode: 'table' },
+    { k: 'female', l: '女子の人数', mode: 'table' },
+    { k: 'total', l: '合計人数', mode: 'table' },
+    { k: 'mgr', l: 'マネージャー数', mode: 'table' },
+    { k: 'gender', l: '性別', mode: 'roster' },
+    { k: 'person', l: '個人の情報（送信しない）', mode: 'roster' },
+    { k: 'place', l: '活動場所' },
+    { k: 'hp', l: 'ホームページ' }
+  ];
+  var ROLE_LABEL = {}; ROLES.forEach(function (r) { ROLE_LABEL[r.k] = r.l; });
+  var HEAD_KW = /チーム|団体|学校|クラブ|球団|単位団|市町村|市区町村|住所|所在地|男|女|合計|計|人数|部員|選手|団員|氏名|名前|性別|学年|背番号|生年月日|フリガナ|活動場所|HP|ホームページ|マネージャ|登録/i;
+  var TOTAL_ROW_RE = /^(合計|総計|計|小計|総数|以下余白|男女計)$|^合計|^総計|^\(例\)|^（例）/;
+
+  function parseNum(s) {
+    var t = nk(s).replace(/[,，\s]/g, '').replace(/(人|名)$/, '');
+    if (t === '' || t === '-' || t === 'ー' || t === '―') return null;
+    if (/^\d+$/.test(t)) return Number(t);
+    return NaN;
+  }
+  function isNumericVals(vals) {
+    var ne = vals.filter(function (v) { return nk(v) !== ''; });
+    if (!ne.length) return false;
+    var n = ne.filter(function (v) { var x = parseNum(v); return x !== null && !isNaN(x); }).length;
+    return n / ne.length >= 0.7;
+  }
+
+  function guessRole(header, vals, mode) {
+    var h = nk(header).replace(/\s/g, '');
+    if (!h) return 'skip';
+    var numeric = isNumericVals(vals);
+    if (/マネ[ー\-]?ジャ/.test(h)) return numeric ? 'mgr' : (mode === 'roster' ? 'person' : 'skip');
+    if (/性別|^男女$/.test(h) && !numeric) return 'gender';
+    if (/氏名|名前|選手名|フリガナ|ふりがな|カナ|かな|生年月日|誕生|背番号|学年|年齢|保護者|電話|携帯|TEL|メール|mail|代表者|監督|責任者|連絡先|ポジション|投打/i.test(h)) return 'person';
+    if (/チーム|団体名|学校名|クラブ名|球団名|単位団名|団名|校名|^名称$|^学校$|^団体$/.test(h) && !/コード|番号|ID|No|数$/i.test(h)) return 'team';
+    if (/市区町村|市町村|自治体|^市$|所在市/.test(h)) return 'city';
+    if (/住所|所在地/.test(h)) return mode === 'roster' ? 'person' : 'addr';
+    if (/活動場所|グラウンド|練習場|活動拠点/.test(h)) return 'place';
+    if (/HP|ホームページ|URL|ウェブ|サイト/i.test(h)) return 'hp';
+    if (numeric) {
+      if (/合計|総数|総計|計$|男女計/.test(h)) return 'total';
+      if (/女/.test(h)) return 'female';
+      if (/男/.test(h)) return 'male';
+      if (/部員|選手|人数|登録者|団員|会員|競技者|登録数/.test(h)) return 'total';
+    }
+    return 'skip';
+  }
+
+  function parseSex(s) {
+    var t = nk(s).toLowerCase();
+    if (/^(男|男子|男性|m|male|1|♂)$/.test(t)) return 'm';
+    if (/^(女|女子|女性|f|female|2|♀)$/.test(t)) return 'f';
+    return '?';
+  }
+
+  // ═══ 状態 ═══
+  var org = null;          // { name, keys, token, demo }
+  var book = null;         // { names:[], sheets:{name: rows[][]}, fileName }
+  var grid = [];           // 選んだシートの行
+  var headers = [], dataStart = 0, headerIdx = 0;
+  var mode = 'table';
+  var roles = [];
+  var teams = [];          // 提出するチーム（画面で編集される）
+  var dropped = [];        // 前年度にあって今回無いチーム
+  var prevTeams = [], otherIdx = new Map();
+  var lastLoadInfo = {};
+  var uidSeq = 1;
+
+  // ═══ 団体の確認 ═══
+  function init() {
+    $('hd-year').textContent = '（' + YEAR + '年度）';
+    $('dl-template').addEventListener('click', function (e) { e.preventDefault(); downloadTemplate(); });
+    var params = new URLSearchParams(location.search);
+    var k = params.get('k');
+    if (k && GAS) {
+      fetch(GAS + (GAS.indexOf('?') >= 0 ? '&' : '?') + 'action=org&k=' + encodeURIComponent(k))
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (!d || !d.ok) return fatal('このURLは使えません。事務局からお送りした専用URLをもう一度ご確認ください。' + (d && d.error ? '（' + esc(d.error) + '）' : ''));
+          setOrg({ name: d.org.name, keys: d.org.keys || [], token: k, demo: false, last: d.org.lastSubmitted, lastCount: d.org.teamCount, baseDate: d.baseDate, deadline: d.deadline });
+        })
+        .catch(function () { fatal('事務局のサーバーにつながりませんでした。時間をおいてもう一度開いてください。'); });
+      return;
+    }
+    if (k || params.has('demo') || !GAS) return startDemo(params.get('demo'));
+    fatal('このページは、事務局からお送りした団体ごとの専用URLから開いてください。');
+  }
+
+  function fatal(html) {
+    show($('org-loading'), false);
+    $('org-err').innerHTML = html;
+    show($('org-err'), true);
+  }
+
+  function startDemo(pref) {
+    show($('org-loading'), false);
+    show($('demo-box'), true);
+    var sel = $('demo-org');
+    sel.innerHTML = '<option value="">団体を選んでください</option>' +
+      DEMO_ORGS.map(function (o, i) { return '<option value="' + i + '">' + esc(o.name) + '</option>'; }).join('');
+    sel.addEventListener('change', function () {
+      if (sel.value === '') return;
+      var o = DEMO_ORGS[+sel.value];
+      setOrg({ name: o.name, keys: o.keys, token: '', demo: true });
+    });
+    if (pref) {
+      var i = DEMO_ORGS.findIndex(function (o) { return o.name.indexOf(pref) >= 0; });
+      if (i >= 0) { sel.value = String(i); sel.dispatchEvent(new Event('change')); }
+    }
+  }
+
+  function setOrg(o) {
+    org = o;
+    show($('org-loading'), false);
+    show($('org-box'), true);
+    $('org-name').textContent = o.name;
+    $('org-status').textContent = o.last ? '前回の提出：' + o.last + (o.lastCount ? '（' + o.lastCount + 'チーム）' : '') : (o.demo ? '' : 'まだ提出されていません');
+    var data = window.TEAM_DATA_RAW || [];
+    prevTeams = [];
+    otherIdx = new Map();
+    data.forEach(function (t, i) {
+      var mine = o.keys.some(function (key) { return key && String(t.league || '').indexOf(key) >= 0; });
+      var rec = { name: t.name, city: t.city, total: +t.total || 0, male: +t.male || 0, female: +t.female || 0, league: t.league, _n: normName(t.name), _i: i };
+      if (mine) prevTeams.push(rec);
+      else {
+        if (!otherIdx.has(rec._n)) otherIdx.set(rec._n, []);
+        otherIdx.get(rec._n).push(rec);
+      }
+    });
+    var msg = note('info', 'history', '前年度（' + PREV_YEAR + '年度）のデータに、この団体のチームが <b>' + prevTeams.length + '</b> 件あります。読み込んだ表と自動で照合します。');
+    if (o.deadline) msg += note('warn', 'event', '提出期限：<b>' + esc(o.deadline) + '</b>');
+    $('org-msg').innerHTML = msg;
+    var base = o.baseDate || CFG.SURVEY_BASE_DATE;
+    $('base-date').innerHTML = base
+      ? '人数は <b>' + esc(base) + '時点</b> の登録者数（選手のみ。マネージャーは別の列）でお願いします。'
+      : '人数は、事務局からの案内に記載の基準日時点の登録者数（選手のみ）でお願いします。';
+    show($('sec-load'), true);
+    if (teams.length) buildTeams();
+  }
+
+  // ═══ 読み込み ═══
+  function bindLoad() {
+    var drop = $('drop'), file = $('file');
+    drop.addEventListener('click', function () { file.click(); });
+    drop.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); file.click(); } });
+    ['dragenter', 'dragover'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+    ['dragleave', 'drop'].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+    drop.addEventListener('drop', function (e) { var f = e.dataTransfer.files[0]; if (f) readFile(f); });
+    file.addEventListener('change', function () { if (file.files[0]) readFile(file.files[0]); file.value = ''; });
+    $('btn-paste').addEventListener('click', function () {
+      var t = $('paste').value;
+      if (!t.trim()) { $('load-msg').innerHTML = note('err', 'error', '貼り付け欄が空です。'); return; }
+      var rows = (t.indexOf('\t') < 0 && t.indexOf(',') >= 0 && window.XLSX) ? sheetRows(XLSX.read(t, { type: 'string' }).Sheets.Sheet1) : parseTSV(t);
+      setBook({ names: ['貼り付けた表'], sheets: { '貼り付けた表': rows }, fileName: '（貼り付け）' });
+    });
+  }
+
+  function readFile(f) {
+    var ext = (f.name.split('.').pop() || '').toLowerCase();
+    $('load-msg').innerHTML = note('info', 'progress_activity', '「' + esc(f.name) + '」を読み込んでいます…');
+    f.arrayBuffer().then(function (buf) {
+      if (ext === 'csv' || ext === 'txt') {
+        var text;
+        try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+        catch (e) { text = new TextDecoder('shift_jis').decode(buf); }   // Excelの「CSV（コンマ区切り）」はShift_JIS
+        text = text.replace(/^﻿/, '');
+        var tsv = text.indexOf('\t') >= 0 && text.split('\n')[0].indexOf(',') < 0;
+        var rows = (tsv || !window.XLSX) ? parseTSV(text, tsv ? '\t' : ',') : sheetRows(XLSX.read(text, { type: 'string', raw: true }).Sheets.Sheet1);
+        return setBook({ names: [f.name], sheets: (function () { var o = {}; o[f.name] = rows; return o; })(), fileName: f.name });
+      }
+      if (!window.XLSX) throw new Error('Excelを読み込む部品を取得できませんでした。表をコピーして貼り付ける方法をお使いください。');
+      var wb = XLSX.read(buf, { type: 'array', cellDates: true });
+      var sheets = {}, names = [];
+      wb.SheetNames.forEach(function (n) {
+        var rows = sheetRows(wb.Sheets[n]);
+        if (rows.length) { sheets[n] = rows; names.push(n); }
+      });
+      if (!names.length) throw new Error('ファイルの中に表が見つかりませんでした。');
+      setBook({ names: names, sheets: sheets, fileName: f.name });
+    }).catch(function (e) {
+      $('load-msg').innerHTML = note('err', 'error', esc(e.message || e));
+    });
+  }
+
+  // 結合セルは左上の値を範囲全体に広げてから行の配列にする
+  function sheetRows(ws) {
+    if (!ws) return [];
+    (ws['!merges'] || []).forEach(function (m) {
+      var src = ws[XLSX.utils.encode_cell(m.s)];
+      if (!src) return;
+      for (var r = m.s.r; r <= m.e.r; r++) for (var c = m.s.c; c <= m.e.c; c++) {
+        if (r === m.s.r && c === m.s.c) continue;
+        ws[XLSX.utils.encode_cell({ r: r, c: c })] = { t: src.t, v: src.v, w: src.w };
+      }
+    });
+    var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false, blankrows: false });
+    return rows.map(function (r) { return r.map(function (c) { return nk(c); }); });
+  }
+
+  function parseTSV(text, sep) {
+    sep = sep || '\t';
+    var rows = [], row = [], cell = '', q = false;
+    for (var i = 0; i < text.length; i++) {
+      var c = text[i];
+      if (q) {
+        if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+        else cell += c;
+        continue;
+      }
+      if (c === '"' && cell === '') { q = true; continue; }
+      if (c === sep) { row.push(cell); cell = ''; continue; }
+      if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+        continue;
+      }
+      cell += c;
+    }
+    if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+    return rows.map(function (r) { return r.map(nk); }).filter(function (r) { return r.some(function (c) { return c !== ''; }); });
+  }
+
+  function setBook(b) {
+    book = b;
+    var best = b.names[0], bestScore = -1;
+    b.names.forEach(function (n) {
+      var d = detectHeader(b.sheets[n]);
+      var score = (d.score >= 2 ? 1000 : 0) + b.sheets[n].length;
+      if (score > bestScore) { bestScore = score; best = n; }
+    });
+    var sel = $('sheet-sel');
+    sel.innerHTML = b.names.map(function (n) { return '<option' + (n === best ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+    sel.onchange = function () { useSheet(sel.value); };
+    show($('sheet-row'), b.names.length > 1);
+    $('load-msg').innerHTML = note('ok', 'check_circle', '「' + esc(b.fileName) + '」を読み込みました。下で読み取り方を確認してください。');
+    useSheet(best);
+  }
+
+  // ═══ 見出し行・列・形式の判別 ═══
+  function detectHeader(rows) {
+    var best = -1, bestScore = 0;
+    for (var i = 0; i < Math.min(rows.length, 20); i++) {
+      // 見出しらしいセル＝数字ではなく、短く、見出しの言葉を含む
+      // 結合セルを広げた同じ文字（タイトル行など）は1つとして数える
+      var sc = Array.from(new Set(rows[i])).filter(function (c) { return c && c.length <= 24 && isNaN(parseNum(c)) && HEAD_KW.test(c); }).length;
+      if (sc > bestScore) { bestScore = sc; best = i; }
+    }
+    if (best < 0) {
+      best = rows.findIndex(function (r) { return r.filter(function (c) { return c && isNaN(parseNum(c)); }).length >= 2; });
+      if (best < 0) best = 0;
+    }
+    return { idx: best, score: bestScore };
+  }
+
+  function useSheet(name) {
+    var rows = book.sheets[name] || [];
+    var w = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
+    grid = rows.map(function (r) { var a = r.slice(); while (a.length < w) a.push(''); return a; });
+    var d = detectHeader(grid);
+    headerIdx = d.idx;
+    var top = grid[headerIdx] ? grid[headerIdx].slice() : [];
+    var sub = grid[headerIdx + 1] || [];
+    var SUB_RE = /^(男子?|女子?|男性|女性|計|合計|男女計|小計)$/;
+    var subCount = sub.filter(function (c) { return SUB_RE.test(c); }).length;
+    if (subCount >= 2) {
+      // 2段の見出し（例：「部員数」の下に「男」「女」「計」）
+      var last = '';
+      headers = top.map(function (t, i) {
+        if (t) last = t; else t = last;
+        return sub[i] && sub[i] !== t ? t + sub[i] : t;
+      });
+      dataStart = headerIdx + 2;
+    } else {
+      headers = top;
+      dataStart = headerIdx + 1;
+    }
+    headers = headers.map(function (h, i) { return h || ('（' + (i + 1) + '列目）'); });
+    var vals = colVals();
+    var r0 = headers.map(function (h, i) { return guessRole(h, vals[i], 'table'); });
+    var hasCount = r0.some(function (r) { return r === 'male' || r === 'female' || r === 'total'; });
+    var hasPerson = r0.some(function (r) { return r === 'person' || r === 'gender'; });
+    var ti = r0.indexOf('team'), repeat = false;
+    if (ti >= 0) {
+      var v = vals[ti].filter(function (x) { return x !== ''; });
+      repeat = v.length >= 4 && new Set(v).size / v.length < 0.6;
+    }
+    mode = (!hasCount && (hasPerson || repeat)) ? 'roster' : 'table';
+    guessAllRoles();
+    renderMap();
+    aggregateAndBuild();
+  }
+
+  function colVals() {
+    var body = grid.slice(dataStart, dataStart + 400);
+    return headers.map(function (_, i) { return body.map(function (r) { return r[i] || ''; }); });
+  }
+
+  function guessAllRoles() {
+    var vals = colVals();
+    roles = headers.map(function (h, i) { return guessRole(h, vals[i], mode); });
+    // チーム名は1列だけ
+    var seen = false;
+    roles = roles.map(function (r) { if (r === 'team') { if (seen) return 'skip'; seen = true; } return r; });
+    // 市区町村の列があれば住所は使わない
+    if (roles.indexOf('city') >= 0) roles = roles.map(function (r) { return r === 'addr' ? 'skip' : r; });
+  }
+
+  function renderMap() {
+    show($('sec-map'), true);
+    $('map-lead').innerHTML = (headerIdx > 0 ? '上から ' + headerIdx + ' 行はタイトルなどとみなし、' : '') +
+      (headerIdx + 1) + ' 行目を見出しとして読み取りました（データは ' + Math.max(0, grid.length - dataStart) + ' 行）。';
+    document.querySelectorAll('.mode button').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === mode); });
+    var samples = grid.slice(dataStart, dataStart + 4);
+    var html = '<thead><tr>' + headers.map(function (h) { return '<th class="h-head">' + esc(h) + '</th>'; }).join('') + '</tr><tr>' +
+      headers.map(function (_, i) {
+        return '<th><select data-col="' + i + '">' + ROLES.filter(function (r) { return !r.mode || r.mode === mode || r.k === roles[i]; })
+          .map(function (r) { return '<option value="' + r.k + '"' + (r.k === roles[i] ? ' selected' : '') + '>' + r.l + '</option>'; }).join('') + '</select></th>';
+      }).join('') + '</tr></thead><tbody>' +
+      samples.map(function (r) {
+        return '<tr>' + headers.map(function (_, i) {
+          var person = roles[i] === 'person';
+          return '<td class="samp' + (person ? ' role-person' : '') + '">' + (person && r[i] ? '●●●' : esc(r[i])) + '</td>';
+        }).join('') + '</tr>';
+      }).join('') + '</tbody>';
+    $('map-tbl').innerHTML = html;
+    $('map-tbl').querySelectorAll('select').forEach(function (s) {
+      s.addEventListener('change', function () {
+        roles[+s.dataset.col] = s.value;
+        if (s.value === 'team') roles = roles.map(function (r, i) { return (r === 'team' && i !== +s.dataset.col) ? 'skip' : r; });
+        renderMap();
+        aggregateAndBuild();
+      });
+    });
+    var msgs = [];
+    if (roles.indexOf('team') < 0) msgs.push(note('err', 'error', '<b>チーム名の列</b>が見つかりませんでした。チーム名（学校名・団体名）が入っている列のプルダウンで「チーム名」を選んでください。'));
+    if (mode === 'roster') {
+      msgs.push(note('info', 'groups', '選手名簿として、チームごとに人数を数えます。氏名などの列は送信されません（上の表でも ●●● と伏せています）。'));
+      if (roles.indexOf('gender') < 0) msgs.push(note('warn', 'warning', '性別の列が見つからないため、<b>全員を男子として</b>数えています。性別の列がある場合はプルダウンで「性別」を選んでください。'));
+    } else if (!roles.some(function (r) { return r === 'male' || r === 'female' || r === 'total'; })) {
+      msgs.push(note('err', 'error', '人数の列が見つかりませんでした。人数の列のプルダウンで「男子の人数」「女子の人数」または「合計人数」を選んでください。選手の名簿の場合は、上の「1行＝1人」に切り替えてください。'));
+    }
+    var multi = ['male', 'female'].filter(function (k) { return roles.filter(function (r) { return r === k; }).length > 1; });
+    if (multi.length) msgs.push(note('info', 'functions', '「' + multi.map(function (k) { return ROLE_LABEL[k]; }).join('」「') + '」の列が複数あるので、足し合わせて数えます（学年別の列など）。'));
+    if (roles.indexOf('city') < 0 && roles.indexOf('addr') < 0) msgs.push(note('warn', 'warning', '市区町村の列が見つからないため、前年度のデータから補います。新しいチームは下の表で市区町村を選んでください。'));
+    $('map-msg').innerHTML = msgs.join('');
+  }
+
+  // ═══ 集計 ═══
+  function aggregateAndBuild() {
+    var res = aggregate();
+    lastLoadInfo = res.info;
+    teams = res.groups;
+    buildTeams();
+  }
+
+  function aggregate() {
+    var idx = function (k) { var a = []; roles.forEach(function (r, i) { if (r === k) a.push(i); }); return a; };
+    var tI = roles.indexOf('team'), cI = roles.indexOf('city'), aI = roles.indexOf('addr'), gI = roles.indexOf('gender');
+    var pI = roles.indexOf('place'), hI = roles.indexOf('hp');
+    var mIs = idx('male'), fIs = idx('female'), tIs = idx('total'), gmIs = idx('mgr');
+    var info = { blank: 0, totalRows: 0, rows: 0 };
+    if (tI < 0) return { groups: [], info: info };
+    var map = new Map(), order = [];
+    var lastTeam = '', lastCity = '';
+    grid.slice(dataStart).forEach(function (row) {
+      var others = row.filter(function (c, i) { return i !== tI && i !== cI && c !== ''; });
+      var team = row[tI] || '';
+      var cityRaw = cI >= 0 ? row[cI] : (aI >= 0 ? row[aI] : '');
+      if (mode === 'roster') {
+        if (!team && others.length) { team = lastTeam; if (!cityRaw) cityRaw = lastCity; }
+        else if (team) { if (team !== lastTeam && !cityRaw) lastCity = ''; lastTeam = team; if (cityRaw) lastCity = cityRaw; else cityRaw = lastCity; }
+      }
+      if (!team) { if (others.length) info.blank++; return; }
+      if (TOTAL_ROW_RE.test(nk(team).replace(/\s/g, ''))) { info.totalRows++; return; }
+      if (team === headers[tI]) return;   // 途中に繰り返された見出し行
+      if (mode === 'roster' && !others.length) return;
+      info.rows++;
+      var key = normName(team) + '|' + nk(cityRaw);
+      var g = map.get(key);
+      if (!g) {
+        g = { uid: uidSeq++, name: team, cityRaw: cityRaw, male: null, female: null, totalDecl: null, mgr: null, place: '', hp: '', rows: 0, unknown: 0, bad: [] };
+        map.set(key, g); order.push(g);
+      }
+      g.rows++;
+      var add = function (field, is) {
+        is.forEach(function (i) {
+          var v = parseNum(row[i]);
+          if (v === null) return;
+          if (isNaN(v)) { g.bad.push(headers[i] + '「' + row[i] + '」'); return; }
+          g[field] = (g[field] || 0) + v;
+        });
+      };
+      if (mode === 'table') {
+        add('male', mIs); add('female', fIs); add('totalDecl', tIs); add('mgr', gmIs);
+      } else {
+        var sx = gI >= 0 ? parseSex(row[gI]) : 'm';
+        if (g.male === null) { g.male = 0; g.female = 0; }
+        if (sx === 'f') g.female++;
+        else { g.male++; if (sx === '?') g.unknown++; }
+      }
+      if (pI >= 0 && !g.place && row[pI]) g.place = row[pI];
+      if (hI >= 0 && !g.hp && row[hI]) g.hp = row[hI];
+    });
+    return { groups: order, info: info };
+  }
+
+  // ═══ 前年度との照合 ═══
+  function buildTeams() {
+    if (!org) return;
+    var used = new Set();
+    teams.forEach(function (t) {
+      var r = resolveCity(t.cityRaw);
+      t.city = r.city; t.cityNote = r.note || ''; t.cityErr = r.err || '';
+      if (!t.manual) t.prev = null;
+    });
+    var pick = function (t, cands) {
+      if (!cands.length) return null;
+      var same = cands.filter(function (p) { return t.city && p.city === t.city; });
+      if (same.length === 1) return same[0];
+      return cands.length === 1 ? cands[0] : null;
+    };
+    // ① 正規化した名前が一致 ② 一方が他方を含む（同じ市区町村）
+    teams.forEach(function (t) {
+      if (t.prev) { used.add(t.prev._i); return; }
+      var n = normName(t.name);
+      var p = pick(t, prevTeams.filter(function (q) { return !used.has(q._i) && q._n === n; }));
+      if (p) { t.prev = p; used.add(p._i); }
+    });
+    teams.forEach(function (t) {
+      if (t.prev) return;
+      var n = normName(t.name);
+      var c = prevTeams.filter(function (q) { return !used.has(q._i) && sameTeam(q._n, n) && (!t.city || q.city === t.city); });
+      if (c.length === 1) { t.prev = c[0]; used.add(c[0]._i); }
+    });
+    teams.forEach(function (t) {
+      if (!t.city && t.prev && MUNI_SET.has(t.prev.city)) {
+        t.city = t.prev.city;
+        t.cityNote = t.cityRaw ? '前年度の市区町村（' + t.prev.city + '）を使いました' : '市区町村は前年度のデータから補いました';
+        t.cityErr = '';
+      }
+    });
+    dropped = prevTeams.filter(function (p) { return !used.has(p._i); })
+      .sort(function (a, b) { return a.city < b.city ? -1 : a.city > b.city ? 1 : 0; });
+    renderTeams();
+  }
+
+  // ═══ チェック ═══
+  function totalOf(t) {
+    if (t.male !== null || t.female !== null) return (t.male || 0) + (t.female || 0);
+    return t.totalDecl;
+  }
+
+  function validate(t, dupCount) {
+    var is = [];
+    var add = function (lv, msg) { is.push({ lv: lv, msg: msg }); };
+    if (!nk(t.name)) add('err', 'チーム名が空欄です');
+    if (!t.city) add('err', t.cityErr || '市区町村を選んでください');
+    else if (t.cityNote) add('info', t.cityNote);
+    t.bad.forEach(function (b) { add('err', '人数として読めない値：' + b); });
+    var tot = totalOf(t);
+    if (tot === null || tot === 0) add('err', '人数が入っていません');
+    else {
+      if (t.male === null && t.female === null) add('warn', '男女別の人数が分かりません（合計' + tot + '人のみ）。分かる場合は男子・女子に入れてください');
+      if (t.totalDecl !== null && (t.male !== null || t.female !== null) && t.totalDecl !== tot) add('warn', '表の合計（' + t.totalDecl + '人）と男女の和（' + tot + '人）が合いません');
+      if (t.prev && t.prev.total > 0) {
+        var diff = tot - t.prev.total;
+        if (Math.abs(diff) >= 10 && Math.abs(diff) / t.prev.total >= 0.5) add('warn', '前年度（' + t.prev.total + '人）から' + (diff > 0 ? '+' : '') + diff + '人と大きく変わっています');
+      }
+      if (tot > 200) add('warn', '人数が多すぎないか確認してください');
+    }
+    if (t.unknown) add('warn', '性別が読み取れない選手が' + t.unknown + '人いたので男子として数えました');
+    if (dupCount > 1) add('err', '同じチーム名・市区町村の行がほかにもあります。1行にまとめてください');
+    if (t.rows > 1 && mode === 'table') add('info', '表の中に' + t.rows + '行あったので合算しました');
+    var others = (otherIdx.get(normName(t.name)) || []).filter(function (o) { return !t.city || o.city === t.city; });
+    if (others.length) {
+      var lg = Array.from(new Set(others.map(function (o) { return shortLeague(o.league); })));
+      add('info', 'ほかの団体（' + lg.join('・') + '）にも同じ名前のチームがあります。両方に登録している場合はそのままで構いません');
+    }
+    return is;
+  }
+  function shortLeague(l) {
+    return String(l || '').replace(/^(一般財団法人|一般社団法人|公益財団法人)/, '').replace(/埼玉県/g, '').split('／')[0].slice(0, 14);
+  }
+  function levelOf(is) {
+    return is.some(function (i) { return i.lv === 'err'; }) ? 'err' : is.some(function (i) { return i.lv === 'warn'; }) ? 'warn' : '';
+  }
+  function dupMap() {
+    var m = new Map();
+    teams.forEach(function (t) { var k = normName(t.name) + '|' + t.city; m.set(k, (m.get(k) || 0) + 1); });
+    return m;
+  }
+
+  // ═══ チーム一覧の表示 ═══
+  var hasMgr = function () { return teams.some(function (t) { return t.mgr !== null; }); };
+
+  function cityOptions(sel) {
+    return '<option value="">— 選んでください —</option>' + MUNI.map(function (n) {
+      return '<option' + (n === sel ? ' selected' : '') + '>' + esc(n) + '</option>';
+    }).join('');
+  }
+
+  function renderTeams() {
+    show($('sec-teams'), true);
+    show($('sec-submit'), true);
+    var mgr = hasMgr();
+    var head = '<thead><tr><th>#</th><th>チーム名</th><th>市区町村</th><th>男子</th><th>女子</th><th>合計</th>' +
+      (mgr ? '<th>ﾏﾈｰｼﾞｬｰ</th>' : '') + '<th>前年度</th><th>確認事項</th><th></th></tr></thead>';
+    var body = teams.map(function (t, i) { return rowHTML(t, i, mgr); }).join('');
+    $('teams-tbl').innerHTML = head + '<tbody>' + (body || '<tr><td colspan="10" class="muted">チームがありません</td></tr>') + '</tbody>';
+    renderDropped();
+    refreshAll();
+  }
+
+  function rowHTML(t, i, mgr) {
+    var numIn = function (f) { return '<input type="number" min="0" step="1" inputmode="numeric" data-f="' + f + '" value="' + (t[f] === null ? '' : t[f]) + '">'; };
+    var raw = (t.cityRaw && nk(t.cityRaw) !== t.city) ? '<div class="raw">元の表記：' + esc(t.cityRaw) + '</div>' : '';
+    var prev = t.prev
+      ? '<span class="tag cont">継続</span> ' + (normName(t.prev.name) !== normName(t.name) ? '<span class="raw">' + esc(t.prev.name) + '</span> ' : '') + t.prev.total + '人'
+      : '<span class="tag new">新規</span>';
+    return '<tr data-uid="' + t.uid + '"><td class="muted">' + (i + 1) + '</td>' +
+      '<td><input type="text" data-f="name" value="' + esc(t.name) + '"></td>' +
+      '<td><select data-f="city">' + cityOptions(t.city) + '</select>' + raw + '</td>' +
+      '<td>' + numIn('male') + '</td><td>' + numIn('female') + '</td>' +
+      '<td class="tot"></td>' + (mgr ? '<td>' + numIn('mgr') + '</td>' : '') +
+      '<td>' + prev + '</td><td class="iss"></td>' +
+      '<td><button class="del" title="この行を削除" data-del="1"><span class="msi">delete</span></button></td></tr>';
+  }
+
+  function renderDropped() {
+    show($('drop-box'), dropped.length > 0);
+    $('drop-list').innerHTML = dropped.map(function (p, i) {
+      return '<li><span>' + esc(p.name) + '</span><span class="muted">' + esc(p.city) + '・前年度 ' + p.total + '人</span>' +
+        '<button class="btn" data-adddrop="' + i + '" style="padding:3px 10px"><span class="msi">add</span>追加</button></li>';
+    }).join('');
+  }
+
+  function refreshAll() {
+    var dm = dupMap();
+    var onlyIss = $('only-issues').checked;
+    var nErr = 0, nWarn = 0, sm = 0, sf = 0, st = 0, nCont = 0;
+    teams.forEach(function (t) {
+      var is = validate(t, dm.get(normName(t.name) + '|' + t.city));
+      var lv = levelOf(is);
+      if (lv === 'err') nErr++; else if (lv === 'warn') nWarn++;
+      sm += t.male || 0; sf += t.female || 0; st += totalOf(t) || 0;
+      if (t.prev) nCont++;
+      var tr = document.querySelector('#teams-tbl tr[data-uid="' + t.uid + '"]');
+      if (!tr) return;
+      tr.className = lv ? 'lv-' + lv : '';
+      tr.classList.toggle('hidden', onlyIss && !lv);
+      var tot = totalOf(t);
+      tr.querySelector('.tot').innerHTML = tot === null ? '<span class="muted">—</span>' : '<b>' + tot + '</b>' + (t.male === null && t.female === null ? '<div class="raw">合計のみ</div>' : '');
+      tr.querySelector('[data-f="city"]').classList.toggle('bad', !t.city);
+      tr.querySelector('[data-f="name"]').classList.toggle('bad', !nk(t.name));
+      tr.querySelector('.iss').innerHTML = is.map(function (x) { return '<div class="' + x.lv + '">' + esc(x.msg) + '</div>'; }).join('');
+    });
+    var info = lastLoadInfo || {};
+    $('sum').innerHTML =
+      '<span class="k">チーム<b>' + teams.length + '</b></span>' +
+      '<span class="k">男子<b>' + sm + '</b></span><span class="k">女子<b>' + sf + '</b></span><span class="k">合計<b>' + st + '</b>人</span>' +
+      '<span class="k">継続<b>' + nCont + '</b></span><span class="k">新規<b>' + (teams.length - nCont) + '</b></span>' +
+      '<span class="k err">要修正<b>' + nErr + '</b></span><span class="k warn">要確認<b>' + nWarn + '</b></span>' +
+      (info.totalRows ? '<span class="k">合計行を除外<b>' + info.totalRows + '</b></span>' : '') +
+      (info.blank ? '<span class="k">チーム名が空の行を除外<b>' + info.blank + '</b></span>' : '');
+    show($('chk-warn-wrap'), nWarn > 0);
+    gate(nErr, nWarn);
+  }
+
+  function gate(nErr, nWarn) {
+    var reasons = [];
+    if (!teams.length) reasons.push('チームが1件もありません');
+    if (nErr) reasons.push('赤い行（要修正）が ' + nErr + ' 件あります');
+    if (nWarn && !$('chk-warn').checked) reasons.push('オレンジの行の確認にチェックを入れてください');
+    if (dropped.length && !$('chk-drop').checked) reasons.push('「前年度は登録があったが、今回の表に無いチーム」の確認にチェックを入れてください');
+    if (!nk($('rep-name').value)) reasons.push('ご担当者名を入れてください');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nk($('rep-mail').value))) reasons.push('連絡先メールを入れてください');
+    $('btn-submit').disabled = reasons.length > 0;
+    $('submit-msg').innerHTML = reasons.length ? note('warn', 'checklist', '提出の前に：<br>・' + reasons.map(esc).join('<br>・')) : note('ok', 'check_circle', '提出できます。');
+  }
+
+  function bindTeams() {
+    var tbl = $('teams-tbl');
+    var find = function (el) { var tr = el.closest('tr[data-uid]'); return tr ? teams.find(function (t) { return t.uid === +tr.dataset.uid; }) : null; };
+    tbl.addEventListener('input', function (e) {
+      var f = e.target.dataset.f, t = find(e.target);
+      if (!f || !t) return;
+      if (f === 'name') t.name = e.target.value;
+      else if (f === 'city') { t.city = e.target.value; t.cityErr = ''; t.cityNote = ''; }
+      else {
+        var v = e.target.value === '' ? null : Math.max(0, Math.floor(+e.target.value));
+        t[f] = v;
+        if (f === 'male' || f === 'female') t.bad = [];
+      }
+      refreshAll();
+    });
+    tbl.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-del]');
+      if (!b) return;
+      var t = find(b);
+      if (!t || !confirm('「' + (t.name || '（名前なし）') + '」の行を削除しますか？')) return;
+      teams = teams.filter(function (x) { return x !== t; });
+      if (t.prev) { dropped.push(t.prev); }
+      renderTeams();
+    });
+    $('drop-list').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-adddrop]');
+      if (!b) return;
+      var p = dropped.splice(+b.dataset.adddrop, 1)[0];
+      var r = resolveCity(p.city);
+      teams.push({ uid: uidSeq++, name: p.name, cityRaw: p.city, city: r.city, cityNote: '', cityErr: r.err || '', male: null, female: null, totalDecl: null, mgr: null, place: '', hp: '', rows: 1, unknown: 0, bad: [], prev: p, manual: true });
+      renderTeams();
+      focusLast();
+    });
+    $('btn-add').addEventListener('click', function () {
+      teams.push({ uid: uidSeq++, name: '', cityRaw: '', city: '', cityNote: '', cityErr: '', male: null, female: null, totalDecl: null, mgr: null, place: '', hp: '', rows: 1, unknown: 0, bad: [], prev: null, manual: true });
+      renderTeams();
+      focusLast();
+    });
+    $('only-issues').addEventListener('change', refreshAll);
+    ['chk-drop', 'chk-warn'].forEach(function (id) { $(id).addEventListener('change', refreshAll); });
+    ['rep-name', 'rep-mail'].forEach(function (id) { $(id).addEventListener('input', refreshAll); });
+    $('btn-csv').addEventListener('click', downloadCSV);
+    document.querySelectorAll('.mode button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (mode === b.dataset.mode) return;
+        mode = b.dataset.mode;
+        guessAllRoles();
+        renderMap();
+        aggregateAndBuild();
+      });
+    });
+    $('btn-submit').addEventListener('click', submit);
+  }
+  function focusLast() {
+    var rows = document.querySelectorAll('#teams-tbl tbody tr[data-uid]');
+    var last = rows[rows.length - 1];
+    if (last) { last.scrollIntoView({ block: 'center' }); var inp = last.querySelector('input[data-f="name"]'); if (inp && !inp.value) inp.focus(); else last.querySelector('input[data-f="male"]').focus(); }
+  }
+
+  // ═══ 提出 ═══
+  function payload() {
+    var dm = dupMap();
+    return {
+      action: 'submitSurvey',
+      k: org.token,
+      year: YEAR,
+      org: org.name,
+      rep: { name: nk($('rep-name').value), email: nk($('rep-mail').value) },
+      note: $('rep-note').value.trim(),
+      source: { file: book ? book.fileName : '', mode: mode, rows: (lastLoadInfo || {}).rows || 0 },
+      teams: teams.map(function (t) {
+        var is = validate(t, dm.get(normName(t.name) + '|' + t.city));
+        return {
+          name: nk(t.name), city: t.city, male: t.male, female: t.female, total: totalOf(t), mgr: t.mgr,
+          place: t.place, hp: t.hp,
+          prevName: t.prev ? t.prev.name : '', prevTotal: t.prev ? t.prev.total : null,
+          status: t.prev ? '継続' : '新規',
+          checks: is.filter(function (x) { return x.lv !== 'info'; }).map(function (x) { return x.msg; }).join(' / ')
+        };
+      }),
+      dropped: dropped.map(function (p) { return { name: p.name, city: p.city, prevTotal: p.total }; })
+    };
+  }
+
+  function submit() {
+    var btn = $('btn-submit');
+    var data = payload();
+    if (org.demo || !GAS) {
+      $('result').innerHTML = note('warn', 'science', 'お試しモードのため送信していません。実際には次の内容が送信されます（個人情報は含まれません）。') +
+        '<details open><summary class="muted">送信内容</summary><pre>' + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
+      return;
+    }
+    btn.disabled = true;
+    btn.innerHTML = '<span class="msi">progress_activity</span>送信中…';
+    fetch(GAS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(data) })
+      .then(function (r) { return r.json(); })
+      .then(function (d) {
+        if (!d || !d.ok) throw new Error(d && d.error ? d.error : '受け付けられませんでした');
+        $('result').innerHTML = note('ok', 'task_alt', '<b>提出を受け付けました。</b>受付番号：' + esc(d.id) + '（' + esc(d.receivedAt || '') + '）<br>' +
+          data.teams.length + 'チーム・合計' + data.teams.reduce(function (s, t) { return s + (t.total || 0); }, 0) + '人。ご協力ありがとうございました。念のため「この内容をCSVで保存」で控えを残しておくことをおすすめします。');
+        btn.innerHTML = '<span class="msi">send</span>もう一度提出する（訂正）';
+        btn.disabled = false;
+        $('result').scrollIntoView({ block: 'center' });
+      })
+      .catch(function (e) {
+        $('result').innerHTML = note('err', 'error', '送信できませんでした：' + esc(e.message || e) + '<br>時間をおいてもう一度お試しください。続く場合は「この内容をCSVで保存」したファイルを ' + esc(CFG.CONTACT_EMAIL || '事務局') + ' へお送りください。');
+        btn.innerHTML = '<span class="msi">send</span>この内容で提出する';
+        btn.disabled = false;
+      });
+  }
+
+  // ═══ CSV ═══
+  function csvCell(v) {
+    var s = String(v == null ? '' : v);
+    if (/^[=+\-@]/.test(s)) s = "'" + s;
+    return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+  function dl(name, text) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  function downloadCSV() {
+    var p = payload();
+    var lines = [['チーム名', '市区町村', '男子', '女子', '合計', 'マネージャー', '活動場所', 'ホームページ', '前年度のチーム名', '前年度の人数', '区分', '確認事項']]
+      .concat(p.teams.map(function (t) { return [t.name, t.city, t.male, t.female, t.total, t.mgr, t.place, t.hp, t.prevName, t.prevTotal, t.status, t.checks]; }));
+    dl(YEAR + '年度_競技者数_' + org.name.replace(/[\\/:*?"<>|\s]/g, '') + '.csv', lines.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'));
+  }
+  function downloadTemplate() {
+    dl(YEAR + '年度_競技者数_記入用.csv', [
+      'チーム名,市区町村,男子の人数,女子の人数,マネージャー数,活動場所,ホームページ',
+      '（例）○○少年野球クラブ,川越市,15,3,1,川越市立○○小学校,https://example.com'
+    ].join('\r\n') + '\r\n');
+  }
+
+  bindLoad();
+  bindTeams();
+  init();
+})();
