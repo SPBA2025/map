@@ -99,7 +99,7 @@ h3{font-size:14px;font-weight:700;color:var(--ink-2);margin:18px 0 8px}
 
 .teams{list-style:none;display:flex;flex-direction:column;gap:8px}
 .team{background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:start}
-.team .nm{font-weight:700;font-size:15px;color:var(--ink);line-height:1.45;word-break:break-word}
+.team .nm{font-weight:700;font-size:15px;color:var(--ink);line-height:1.45}
 .team .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .tag{font-size:11.5px;line-height:1;padding:4px 7px;border-radius:6px;background:var(--surface);color:var(--ink-2);border:1px solid #e6e6e6;white-space:nowrap}
 .tag.hard{background:#fff4e0;border-color:#f3d9a6;color:#7a4a00}
@@ -159,3 +159,5 @@ h2{font-weight:800;letter-spacing:.02em;font-feature-settings:'palt' 1}
 .ft-copy{font-family:var(--font-num);letter-spacing:.03em}
 h1,h2,.lead,.step-h{word-break:auto-phrase;text-wrap:balance}
 .lead{text-wrap:pretty}
+/* チーム名は言葉のまとまりでだけ改行する（<wbr> は js/jp-phrase.js が入れる。収まらないときだけ途中で折る） */
+.team .nm,.results button span,.picked b,.jp-name{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}

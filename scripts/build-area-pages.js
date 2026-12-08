@@ -17,6 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
+const JPPhrase = require('../js/jp-phrase.js');
 
 const ROOT = path.join(__dirname, '..');
 const SITE = 'https://map.saitamabaseball.com';
@@ -203,7 +204,7 @@ function teamCard(t) {
   if (ot) acts.push(`<a class="ic" href="${esc(ot)}" target="_blank" rel="noopener" data-ext="other" aria-label="${nm} のそのほかのページ"><span class="msi" aria-hidden="true">link</span></a>`);
   acts.push(`<a class="ic" href="${esc(mapHref(t))}" data-go="map" data-name="${nm}" data-city="${ct}" aria-label="${nm} を地図で見る"><span class="msi" aria-hidden="true">map</span></a>`);
   const place = t.place && t.place !== '-' ? `<div class="place"><span class="msi" aria-hidden="true">location_on</span><span>${esc(t.place)}</span></div>` : '';
-  return `<li class="team"><div><div class="nm">${nm}</div><div class="tags">${tags.join('')}</div></div><div class="acts">${acts.join('')}</div>${place}</li>`;
+  return `<li class="team"><div><div class="nm">${JPPhrase.wrapHTML(t.name, esc)}</div><div class="tags">${tags.join('')}</div></div><div class="acts">${acts.join('')}</div>${place}</li>`;
 }
 
 function teamLd(t) {

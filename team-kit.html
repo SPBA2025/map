@@ -31,6 +31,9 @@
 .results button{width:100%;text-align:left;display:flex;justify-content:space-between;gap:10px;align-items:center;min-height:48px;padding:8px 14px;background:#fff;border:1px solid var(--border);border-radius:10px;font:inherit;font-size:14.5px;font-weight:600;color:var(--ink);cursor:pointer}
 .results button:hover{border-color:var(--spba-navy)}
 .results small{font-weight:500;color:var(--ink-3);font-size:12px;white-space:nowrap}
+.results button span{flex:1;min-width:0}
+/* スマホではチーム名を全幅にして、市町村はその下へ（名前の列が細くなって言葉の途中で折れるのを防ぐ） */
+@media(max-width:520px){.results button{flex-direction:column;align-items:flex-start;justify-content:center;gap:2px}.results button span{flex:none;width:100%}}
 .picked{background:#fff;border:2px solid var(--spba-navy);border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .picked div{flex:1 1 200px;min-width:0}
 .picked b{display:block;font-size:17px;color:var(--spba-navy);word-break:break-word}
@@ -162,6 +165,7 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
 
 <script src="/data/teams-index.js?v=20261208"></script>
 <script src="/js/vendor/qrcode-generator.js"></script>
+<script src="/js/jp-phrase.js?v=20261209"></script>
 <script>
 (function () {
   'use strict';
@@ -170,6 +174,8 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
   var IDX = window.TEAM_INDEX || [];
   var $ = function (id) { return document.getElementById(id); };
   var norm = function (s) { return String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase(); };
+  var escH = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var nameHTML = function (s) { return window.JPPhrase ? window.JPPhrase.wrapHTML(s, escH) : escH(s); };
   var cur = null; // [name, city, cat]
   var track = function (act) { try { if (window.Analytics && window.Analytics.kitAction) window.Analytics.kitAction(act, cur ? cur[0] : '', cur ? cur[1] : ''); } catch (e) {} };
 
@@ -196,7 +202,7 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
     hits.forEach(function (t) {
       var li = document.createElement('li'), b = document.createElement('button');
       b.type = 'button';
-      var n = document.createElement('span'); n.textContent = t[0];
+      var n = document.createElement('span'); n.innerHTML = nameHTML(t[0]);
       var s = document.createElement('small'); s.textContent = t[1] + (t[2] ? '・' + t[2] : '');
       b.appendChild(n); b.appendChild(s);
       b.addEventListener('click', function () { pick(t, true); });
@@ -207,7 +213,7 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
 
   function pick(t, user) {
     cur = t;
-    $('pk-name').textContent = t[0];
+    $('pk-name').innerHTML = nameHTML(t[0]);
     $('pk-sub').textContent = t[1] + (t[2] ? '・' + t[2] : '');
     $('pick-search').hidden = true; $('pick-done').hidden = false; $('kit-area').hidden = false;
     var link = linkFor(t, 'link');
@@ -250,14 +256,22 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
   var FONT = "'Murecho','Hiragino Sans','Yu Gothic',sans-serif";
   var FONT_NUM = "'Barlow Semi Condensed','Murecho',sans-serif";
   var logo = new Image(); logo.src = '/img/logo-192.png';
-  function wrap(ctx, text, maxW, maxLines) {
-    var lines = [], line = '';
-    for (var i = 0; i < text.length; i++) {
-      var t = line + text[i];
-      if (ctx.measureText(t).width > maxW && line) { lines.push(line); line = text[i]; } else line = t;
+  // チーム名の大きさと改行を決める
+  //  1) 1行で入るなら 64px までは縮めて1行に
+  //  2) 入らなければ、言葉の切れ目で2行に（「高等学校」などは切らない。釣り合いのよい所で分ける。44px まで）
+  //  3) 切れ目のない長い名前は、1行のまま縮める
+  function fitName(ctx, name, maxW) {
+    var widthOf = function (t) { return ctx.measureText(t).width; }, size;
+    for (size = 84; size >= 64; size -= 4) { ctx.font = '900 ' + size + 'px ' + FONT; if (widthOf(name) <= maxW) return { size: size, lines: [name] }; }
+    if (window.JPPhrase) {
+      for (size = 76; size >= 44; size -= 4) {
+        ctx.font = '900 ' + size + 'px ' + FONT;
+        var two = window.JPPhrase.split2(name, widthOf, maxW);
+        if (two) return { size: size, lines: two };
+      }
     }
-    if (line) lines.push(line);
-    return lines.length <= maxLines ? lines : null;
+    for (size = 62; size > 28; size -= 2) { ctx.font = '900 ' + size + 'px ' + FONT; if (widthOf(name) <= maxW) break; }
+    return { size: size, lines: [name] };
   }
   function drawSquare() {
     var cv = $('sq-cv'), ctx = cv.getContext('2d'), W = 1080, H = 1080;
@@ -272,13 +286,13 @@ textarea{width:100%;min-height:120px;padding:10px;border:1px solid #cfcfcf;borde
     ctx.fillText('掲載チーム', 192, 154);
     // チーム名（入る大きさまで縮める・2行まで）
     ctx.fillStyle = '#1b2842'; ctx.textAlign = 'center';
-    var name = cur[0], size = 84, lines = null;
-    for (; size >= 40; size -= 4) { ctx.font = '900 ' + size + 'px ' + FONT; lines = wrap(ctx, name, 940, 2); if (lines) break; }
-    if (!lines) { ctx.font = '900 40px ' + FONT; lines = [name.slice(0, 22) + '…']; }
-    var y0 = lines.length === 1 ? 300 : 280;
-    lines.forEach(function (l, i) { ctx.fillText(l, W / 2, y0 + i * (size * 1.22)); });
+    var fit = fitName(ctx, cur[0], 940), size = fit.size, lines = fit.lines;
+    ctx.font = '900 ' + size + 'px ' + FONT;
+    // 2行のときは帯の下（210）から詰め、市町村の行が QR（452〜）にかからないようにする
+    var two = lines.length === 2, gap = size * 1.18, y0 = two ? Math.round(210 + size * 0.95) : 300;
+    lines.forEach(function (l, i) { ctx.fillText(l, W / 2, y0 + i * gap); });
     ctx.font = '500 34px ' + FONT; ctx.fillStyle = '#47526a';
-    ctx.fillText(cur[1] + (cur[2] ? '・' + cur[2] : ''), W / 2, y0 + (lines.length - 1) * (size * 1.22) + 62);
+    ctx.fillText(cur[1] + (cur[2] ? '・' + cur[2] : ''), W / 2, y0 + (lines.length - 1) * gap + (two ? 56 : 62));
     // QR
     var qs = 430, qx = (W - qs) / 2, qy = 470;
     ctx.fillStyle = '#ffffff'; roundRect(ctx, qx - 18, qy - 18, qs + 36, qs + 36, 28); ctx.fill();
