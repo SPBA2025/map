@@ -33,7 +33,9 @@ const DROP_SHEET = '登録なし申告';
 const LATEST_SHEET = '最新の提出（統合）';
 
 const ORG_HEADERS = ['団体名', '照合キー（チームマップの所属名の一部・カンマ区切り）', 'トークン', '専用URL', '状態',
-  '最終提出日時', '提出回数', 'チーム数', '男子', '女子', '合計', '最新の受付番号', 'メモ'];
+  '最終提出日時', '提出回数', 'チーム数', '男子', '女子', '合計', '最新の受付番号', 'メモ', '読み取り方の記憶（自動・編集しない）'];
+const FORMAT_COL = 14;          // 団体一覧の「読み取り方の記憶」列
+const FORMAT_ROLES = ['skip', 'team', 'city', 'addr', 'male', 'female', 'total', 'mgr', 'gender', 'person', 'place', 'hp'];
 const LOG_HEADERS = ['受付番号', '受付日時', '団体名', '担当者名', '連絡先メール', '事務局への連絡', 'チーム数', '男子', '女子', '合計',
   '継続', '新規', '要確認の行', '登録なし申告', '元ファイル', '読み取り形式'];
 const DATA_HEADERS = ['受付番号', '受付日時', '団体名', 'チーム名', '市区町村', '男子', '女子', '合計', 'マネージャー',
@@ -51,7 +53,7 @@ function doGet(e) {
       if (!o) return json_({ ok: false, error: 'URLが正しくありません' });
       return json_({
         ok: true, year: SURVEY_YEAR, baseDate: BASE_DATE, deadline: DEADLINE,
-        org: { name: o.name, keys: o.keys, lastSubmitted: o.last, teamCount: o.teamCount }
+        org: { name: o.name, keys: o.keys, lastSubmitted: o.last, teamCount: o.teamCount, formats: o.formats }
       });
     }
     return json_({ ok: false, error: 'unknown action' });
@@ -114,6 +116,7 @@ function submitSurvey_(d) {
     const os = ss.getSheetByName(ORG_SHEET);
     const count = (Number(os.getRange(o.row, 7).getValue()) || 0) + 1;
     os.getRange(o.row, 5, 1, 8).setValues([[count > 1 ? '提出済み（' + count + '回）' : '提出済み', at, count, teams.length, sm, sf, st, id]]);
+    saveFormat_(os, o, d.format);
 
     notify_(o.name, rep.name, teams.length, st, chk, id);
     return { ok: true, id: id, receivedAt: at };
@@ -132,6 +135,22 @@ function int_(v) {
   if (v === null || v === undefined || v === '') return '';
   const n = Math.floor(Number(v));
   return isFinite(n) && n >= 0 && n < 100000 ? n : '';
+}
+
+// 団体の表の読み取り方（見出しの文字→列の意味）を最新5件まで覚える。次回、同じ見出しの表に自動で当てはめる
+function saveFormat_(os, o, f) {
+  if (!f || typeof f !== 'object' || !f.map || typeof f.map !== 'object') return;
+  const map = {};
+  Object.keys(f.map).slice(0, 80).forEach(function (h) {
+    const k = String(h).slice(0, 60), r = String(f.map[h]);
+    if (k && FORMAT_ROLES.indexOf(r) >= 0) map[k] = r;
+  });
+  if (!Object.keys(map).length) return;
+  const clean = { sig: String(f.sig || '').slice(0, 2000), mode: f.mode === 'roster' ? 'roster' : 'table', map: map, at: Date.now() };
+  const list = [clean].concat((o.formats || []).filter(function (x) { return x && x.sig !== clean.sig; })).slice(0, 5);
+  let json = JSON.stringify(list);
+  while (json.length > 40000 && list.length > 1) { list.pop(); json = JSON.stringify(list); }
+  os.getRange(o.row, FORMAT_COL).setValue(json);
 }
 
 function appendRows_(sh, rows) {
@@ -158,10 +177,12 @@ function findOrg_(token) {
   for (let i = 0; i < v.length; i++) {
     if (String(v[i][2]).trim() === token && String(v[i][0]).trim()) {
       const last = v[i][5] instanceof Date ? Utilities.formatDate(v[i][5], 'Asia/Tokyo', 'yyyy/MM/dd HH:mm') : String(v[i][5] || '');
+      let formats = [];
+      try { formats = JSON.parse(String(v[i][FORMAT_COL - 1] || '[]')); } catch (e) { formats = []; }
       return {
         row: i + 2, name: String(v[i][0]).trim(),
         keys: String(v[i][1] || '').split(/[,、，]/).map(function (s) { return s.trim(); }).filter(String),
-        last: last, teamCount: v[i][7] || 0
+        last: last, teamCount: v[i][7] || 0, formats: Array.isArray(formats) ? formats : []
       };
     }
   }
@@ -206,7 +227,7 @@ function setupSheets() {
       ['全日本少年硬式野球連盟（ヤング）', 'ヤング'],
       ['日本ポニーベースボール協会 関東連盟', 'ポニー'],
       ['埼玉県内の大学（野球協議会加盟）', '大学']
-    ].map(function (r) { return [r[0], r[1], '', '', '未提出', '', 0, '', '', '', '', '', '']; });
+    ].map(function (r) { return [r[0], r[1], '', '', '未提出', '', 0, '', '', '', '', '', '', '']; });
     os.getRange(2, 1, init.length, ORG_HEADERS.length).setValues(init);
   }
   os.setColumnWidth(1, 240); os.setColumnWidth(2, 260); os.setColumnWidth(4, 360);

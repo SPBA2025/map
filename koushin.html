@@ -72,6 +72,8 @@
   .mode button{border:none;background:#fff;padding:8px 16px;font-size:13px;cursor:pointer}
   .mode button.on{background:var(--spba-navy);color:#fff;font-weight:700}
   .q{font-size:14px;font-weight:700;margin:18px 0 6px}
+  .resumed .mode,.resumed .q,.resumed .tblwrap,.resumed #sheet-row{display:none!important}
+  #draft-box .note{margin:0 0 14px}
 
   .tblwrap{overflow:auto;border:1px solid var(--border);border-radius:10px;margin-top:8px;max-height:calc(100vh - 330px);min-height:180px;background:#fff}
   table{border-collapse:collapse;width:100%;font-size:13px}
@@ -169,6 +171,7 @@
   <section class="step hidden" data-step="1">
     <h2>手元のデータを入れてください</h2>
     <p class="lead">Excel・CSVをそのまま入れるだけです。様式を合わせる必要はありません。</p>
+    <div id="draft-box"></div>
     <div id="demo-box" class="hidden">
       <span class="badge">お試し</span><span>団体：</span><select id="demo-org"></select>
       <span class="muted">（送信はされません）</span>
@@ -188,7 +191,7 @@
       <summary>手元に表が無い場合</summary>
       <div class="row muted"><a href="#" id="dl-template">記入用の様式（CSV）</a>をダウンロードして記入し、ここに入れてください。</div>
     </details>
-    <div class="privacy"><span class="msi">lock</span>ファイルはこのパソコンの中だけで読みます。選手の氏名などは送信しません。</div>
+    <div class="privacy"><span class="msi">lock</span>ファイルはこのパソコンの中だけで読みます。選手の氏名などは送信も保存もしません。</div>
     <div id="org-msg"></div>
     <div id="load-msg"></div>
   </section>
@@ -266,11 +269,13 @@
   </div>
 </footer>
 
-<!-- SheetJS（Excel読み込み。ブラウザ内で処理し、ファイルはどこにも送信しない） -->
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<!-- SheetJS（Excel読み込み。ブラウザ内で処理し、ファイルはどこにも送信しない）
+     リポジトリ内の vendor/ を優先し、無ければ公式CDN。vendor/ へは node scripts/vendor-sheetjs.js で取得する -->
+<script src="vendor/xlsx.full.min.js"></script>
+<script>window.XLSX || document.write('<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"><\/script>');</script>
 <script src="config.js?v=20261208"></script>
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="data/teams-data.js?v=20261111"></script>
-<script src="js/koushin.js?v=20261208b"></script>
+<script src="js/koushin.js?v=20261208c"></script>
 </body>
 </html>

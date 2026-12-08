@@ -180,7 +180,7 @@
         .then(function (r) { return r.json(); })
         .then(function (d) {
           if (!d || !d.ok) return fatal('このURLは使えません。事務局からお送りした専用URLをもう一度ご確認ください。' + (d && d.error ? '（' + esc(d.error) + '）' : ''));
-          setOrg({ name: d.org.name, keys: d.org.keys || [], token: k, demo: false, last: d.org.lastSubmitted, lastCount: d.org.teamCount, baseDate: d.baseDate, deadline: d.deadline });
+          setOrg({ name: d.org.name, keys: d.org.keys || [], token: k, demo: false, last: d.org.lastSubmitted, lastCount: d.org.teamCount, baseDate: d.baseDate, deadline: d.deadline, formats: d.org.formats || [] });
         })
         .catch(function () { fatal('事務局のサーバーにつながりませんでした。時間をおいてもう一度開いてください。'); });
       return;
@@ -193,6 +193,107 @@
     show($('org-loading'), false);
     $('org-err').innerHTML = html;
     show($('org-err'), true);
+  }
+
+  // ═══ ブラウザ内の保存（読み取り方の記憶・途中保存） ═══
+  // 保存するのは列の見出しと読み取り方、集計後のチーム名・人数だけ。選手名簿の中身（氏名など）は保存しない。
+  var LS = (function () { try { localStorage.setItem('__k', '1'); localStorage.removeItem('__k'); return localStorage; } catch (e) { return null; } })();
+  function lsGet(k) { try { return LS ? JSON.parse(LS.getItem(k) || 'null') : null; } catch (e) { return null; } }
+  function lsSet(k, v) { try { if (LS) LS.setItem(k, JSON.stringify(v)); } catch (e) { /* 容量不足などは無視 */ } }
+  function lsDel(k) { try { if (LS) LS.removeItem(k); } catch (e) { /* 無視 */ } }
+  function orgKey() { return org.token ? 'tok:' + org.token : 'demo:' + org.name; }
+
+  // ── 読み取り方の記憶（団体ごと。見出しの文字→列の意味） ──
+  var memo = null;      // 今の表に当てはめた記憶
+  var hkey = function (h) { return nk(h).replace(/\s/g, ''); };
+  function currentFormat() {
+    var map = {};
+    headers.forEach(function (h, i) { map[hkey(h)] = roles[i]; });
+    return { sig: headers.map(hkey).join('|'), mode: mode, map: map, at: Date.now() };
+  }
+  function knownFormats() {
+    return (lsGet('koushin.formats.' + orgKey()) || []).concat(org.formats || []);
+  }
+  function findFormat() {
+    var hs = headers.map(hkey), sig = hs.join('|');
+    var fs = knownFormats().filter(function (f) { return f && f.map; });
+    return fs.find(function (f) { return f.sig === sig; }) || fs.find(function (f) {
+      var teamH = Object.keys(f.map).find(function (h) { return f.map[h] === 'team'; });
+      if (!teamH || hs.indexOf(teamH) < 0) return false;
+      return hs.filter(function (h) { return f.map[h] !== undefined; }).length / hs.length >= 0.6;
+    }) || null;
+  }
+  function applyFormat(f) {
+    mode = f.mode === 'roster' ? 'roster' : 'table';
+    var vals = colVals(), seen = false;
+    roles = headers.map(function (h, i) {
+      var r = f.map[hkey(h)];
+      return ROLE_LABEL[r] ? r : guessRole(h, vals[i], mode);
+    }).map(function (r) { if (r === 'team') { if (seen) return 'skip'; seen = true; } return r; });
+  }
+  function rememberFormat() {
+    if (resumed || !headers.length) return;
+    var f = currentFormat(), k = 'koushin.formats.' + orgKey();
+    var arr = (lsGet(k) || []).filter(function (x) { return x.sig !== f.sig; });
+    arr.unshift(f);
+    lsSet(k, arr.slice(0, 5));
+  }
+
+  // ── 途中保存（団体ごと・年度ごと） ──
+  var DRAFT_VER = 1;
+  var resumed = false;  // 途中保存から再開した（元の表は手元に無い）
+  var saveTimer = null;
+  var TEAM_KEYS = ['uid', 'name', 'cityRaw', 'city', 'cityNote', 'cityErr', 'male', 'female', 'totalDecl', 'mgr', 'place', 'hp', 'rows', 'unknown', 'bad', 'manual'];
+  function draftKey() { return 'koushin.draft.' + YEAR + '.' + orgKey(); }
+  function saveDraft() {
+    if (!org || !teams.length || step < 2 || step > 5) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      lsSet(draftKey(), {
+        v: DRAFT_VER, at: Date.now(), step: step, fileName: book ? book.fileName : '', mode: mode, info: lastLoadInfo,
+        teams: teams.map(function (t) { var o = {}; TEAM_KEYS.forEach(function (k) { o[k] = t[k]; }); o.prevI = t.prev ? t.prev._i : null; return o; }),
+        dropped: dropped.map(function (p) { return p._i; }),
+        chkWarn: $('chk-warn').checked, chkDrop: $('chk-drop').checked,
+        rep: { name: $('rep-name').value, mail: $('rep-mail').value, note: $('rep-note').value }
+      });
+    }, 300);
+  }
+  function fmtTime(ms) {
+    var d = new Date(ms), z = function (n) { return (n < 10 ? '0' : '') + n; };
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+  }
+  function showDraftOffer() {
+    var d = lsGet(draftKey());
+    var box = $('draft-box');
+    if (!d || d.v !== DRAFT_VER || !d.teams || !d.teams.length) { box.innerHTML = ''; return; }
+    box.innerHTML = note('info', 'restore', '<b>途中まで入力した内容があります</b>（' + fmtTime(d.at) + ' 保存・' + d.teams.length + 'チーム）' +
+      '<div class="row"><button class="btn" data-draft="resume"><span class="msi">play_arrow</span>続きから再開</button>' +
+      '<button class="btn" data-draft="discard"><span class="msi">delete</span>破棄して最初から</button></div>');
+  }
+  function resumeDraft() {
+    var d = lsGet(draftKey());
+    if (!d) return;
+    var byI = new Map(prevTeams.map(function (p) { return [p._i, p]; }));
+    teams = d.teams.map(function (o) {
+      var t = {}; TEAM_KEYS.forEach(function (k) { t[k] = o[k]; });
+      t.bad = t.bad || [];
+      t.prev = o.prevI !== null && o.prevI !== undefined ? (byI.get(o.prevI) || null) : null;
+      t.manual = true;   // 照合をやり直さない
+      uidSeq = Math.max(uidSeq, (t.uid || 0) + 1);
+      return t;
+    });
+    dropped = (d.dropped || []).map(function (i) { return byI.get(i); }).filter(Boolean);
+    mode = d.mode || 'table';
+    lastLoadInfo = d.info || {};
+    book = { names: [], sheets: {}, fileName: d.fileName || '' };
+    grid = []; headers = []; roles = []; memo = null;
+    resumed = true;
+    $('chk-warn').checked = !!d.chkWarn; $('chk-drop').checked = !!d.chkDrop;
+    if (d.rep) { $('rep-name').value = d.rep.name || ''; $('rep-mail').value = d.rep.mail || ''; $('rep-note').value = d.rep.note || ''; }
+    $('draft-box').innerHTML = '';
+    $('load-msg').innerHTML = note('ok', 'check_circle', '途中保存した内容から再開しました。');
+    renderTeams();
+    goStep(Math.min(Math.max(d.step || 3, 3), 5));
   }
 
   // ═══ ステップ（1画面ずつ進む） ═══
@@ -209,10 +310,18 @@
     document.querySelectorAll('section.step').forEach(function (sec) { show(sec, +sec.dataset.step === n); });
     show($('stepper'), n >= 1 && n <= 5);
     show($('nav'), n >= 1 && n <= 5);
+    if (n === 2) {
+      document.querySelector('section[data-step="2"]').classList.toggle('resumed', resumed);
+      if (resumed) {
+        $('map-lead').innerHTML = '途中保存した内容から再開しています。読み取り方を変えるときは、①でファイルを入れ直してください。';
+        $('map-msg').innerHTML = '';
+      }
+    }
     if (n === 4) renderDropped();
     if (n === 5) renderRecap();
     renderStepper();
     updateNav();
+    saveDraft();
     window.scrollTo(0, 0);
   }
 
@@ -229,6 +338,7 @@
   function needFor(n) {
     if (n === 1) return book ? '' : 'ファイルを入れてください';
     if (n === 2) {
+      if (resumed) return teams.length ? '' : 'チームがありません';
       if (roles.indexOf('team') < 0) return 'チーム名の列を選んでください';
       if (mode === 'table' && !roles.some(isCount)) return '人数の列を選んでください';
       if (!teams.length) return 'チームを読み取れませんでした';
@@ -317,7 +427,8 @@
       ? '人数は <b>' + esc(base) + '時点</b> の選手数です（マネージャーは含めません）。'
       : '人数は、案内に記載の基準日時点の選手数です（マネージャーは含めません）。';
     if (!step) goStep(1);
-    if (teams.length) buildTeams();
+    showDraftOffer();
+    if (teams.length && !resumed) buildTeams();
   }
 
   // ═══ 読み込み ═══
@@ -404,6 +515,7 @@
 
   function setBook(b) {
     book = b;
+    resumed = false;
     var best = b.names[0], bestScore = -1;
     b.names.forEach(function (n) {
       var d = detectHeader(b.sheets[n]);
@@ -435,7 +547,7 @@
     return { idx: best, score: bestScore };
   }
 
-  function useSheet(name) {
+  function useSheet(name, noMemo) {
     var rows = book.sheets[name] || [];
     var w = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
     grid = rows.map(function (r) { var a = r.slice(); while (a.length < w) a.push(''); return a; });
@@ -469,6 +581,8 @@
     }
     mode = (!hasCount && (hasPerson || repeat)) ? 'roster' : 'table';
     guessAllRoles();
+    memo = noMemo ? null : findFormat();
+    if (memo) applyFormat(memo);
     renderMap();
     aggregateAndBuild();
   }
@@ -508,12 +622,14 @@
     $('map-tbl').querySelectorAll('select').forEach(function (s) {
       s.addEventListener('change', function () {
         roles[+s.dataset.col] = s.value;
+        memo = null;
         if (s.value === 'team') roles = roles.map(function (r, i) { return (r === 'team' && i !== +s.dataset.col) ? 'skip' : r; });
         renderMap();
         aggregateAndBuild();
       });
     });
     var msgs = [];
+    if (memo) msgs.push(note('ok', 'history', '前回と同じ読み取り方を使いました。<a href="#" id="memo-reset">自動判定に戻す</a>'));
     if (roles.indexOf('team') < 0) msgs.push(note('err', 'error', 'チーム名の列が見つかりません。チーム名が入っている列で「チーム名」を選んでください。'));
     if (mode === 'roster') {
       msgs.push(note('info', 'groups', 'チームごとに人数を数えます。氏名などは ●●● で伏せ、送信しません。'));
@@ -525,6 +641,8 @@
     if (multi.length) msgs.push(note('info', 'functions', '「' + multi.map(function (k) { return ROLE_LABEL[k]; }).join('」「') + '」の列が複数あるので足し合わせます。'));
     if (roles.indexOf('city') < 0 && roles.indexOf('addr') < 0) msgs.push(note('warn', 'warning', '市区町村の列が無いため、前年度のデータから補います。'));
     $('map-msg').innerHTML = msgs.join('');
+    var mr = $('memo-reset');
+    if (mr) mr.addEventListener('click', function (e) { e.preventDefault(); useSheet($('sheet-sel').value, true); });
     updateNav();
   }
 
@@ -746,6 +864,7 @@
     stats = { nErr: nErr, nWarn: nWarn };
     show($('chk-warn-wrap'), nWarn > 0);
     updateNav();
+    saveDraft();
   }
 
   function bindTeams() {
@@ -791,6 +910,14 @@
     $('only-issues').addEventListener('change', refreshAll);
     ['chk-drop', 'chk-warn'].forEach(function (id) { $(id).addEventListener('change', updateNav); });
     ['rep-name', 'rep-mail'].forEach(function (id) { $(id).addEventListener('input', updateNav); });
+    ['rep-name', 'rep-mail', 'rep-note'].forEach(function (id) { $(id).addEventListener('input', saveDraft); });
+    ['chk-drop', 'chk-warn'].forEach(function (id) { $(id).addEventListener('change', saveDraft); });
+    $('draft-box').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-draft]');
+      if (!b) return;
+      if (b.dataset.draft === 'resume') resumeDraft();
+      else if (confirm('途中まで入力した内容を破棄しますか？')) { lsDel(draftKey()); $('draft-box').innerHTML = ''; }
+    });
     $('btn-csv').addEventListener('click', downloadCSV);
     document.addEventListener('click', function (e) { if (e.target.closest('[data-csv]')) { e.preventDefault(); downloadCSV(); } });
     $('btn-again').addEventListener('click', function () { goStep(3); });
@@ -799,7 +926,8 @@
     $('stepper').addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (b && +b.dataset.go < step) goStep(+b.dataset.go); });
     document.querySelectorAll('.mode button').forEach(function (b) {
       b.addEventListener('click', function () {
-        if (mode === b.dataset.mode) return;
+        if (mode === b.dataset.mode || resumed) return;
+        memo = null;
         mode = b.dataset.mode;
         guessAllRoles();
         renderMap();
@@ -823,7 +951,8 @@
       org: org.name,
       rep: { name: nk($('rep-name').value), email: nk($('rep-mail').value) },
       note: $('rep-note').value.trim(),
-      source: { file: book ? book.fileName : '', mode: mode, rows: (lastLoadInfo || {}).rows || 0 },
+      source: { file: book ? book.fileName : '', mode: mode, rows: (lastLoadInfo || {}).rows || 0, resumed: resumed },
+      format: (!resumed && headers.length) ? currentFormat() : null,
       teams: teams.map(function (t) {
         var is = validate(t, dm.get(normName(t.name) + '|' + t.city));
         return {
@@ -844,6 +973,8 @@
     var total = data.teams.reduce(function (s, t) { return s + (t.total || 0); }, 0);
     $('result').innerHTML = '';
     if (org.demo || !GAS) {
+      rememberFormat();
+      clearTimeout(saveTimer); lsDel(draftKey());
       $('done-title').textContent = 'お試しのため、送信はしていません';
       $('done-msg').innerHTML = data.teams.length + 'チーム・' + total + '人。実際にはこの内容が事務局に届きます（個人情報は含まれません）。' +
         '<details style="text-align:left;margin-top:12px"><summary class="muted">送信される内容を見る</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto;background:#f6f6f6;padding:8px;border-radius:8px">' + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
@@ -856,6 +987,8 @@
       .then(function (r) { return r.json(); })
       .then(function (d) {
         if (!d || !d.ok) throw new Error(d && d.error ? d.error : '受け付けられませんでした');
+        rememberFormat();
+        clearTimeout(saveTimer); lsDel(draftKey());
         $('done-title').textContent = '提出を受け付けました';
         $('done-msg').innerHTML = data.teams.length + 'チーム・' + total + '人<br>受付番号：<b>' + esc(d.id) + '</b>（' + esc(d.receivedAt || '') + '）<br>ご協力ありがとうございました。';
         goStep(6);
