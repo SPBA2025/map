@@ -12,7 +12,7 @@
  * 【セットアップ】（詳しくは docs/SURVEY.md）
  *  1. 新しいGoogleスプレッドシートを作る（例:「2026年度 競技者数 集約」）
  *  2. 拡張機能 → Apps Script に、このファイルを丸ごと貼り付けて保存
- *  3. 下の「設定」を確認（PAGE_URL / BASE_DATE / DEADLINE / TEAMS_WEBHOOK_URL）
+ *  3. 下の「設定」を確認（PAGE_URL / BASE_DATE / DEADLINE / TEAMS_WEBHOOK_URL / REQUIRE_CONSENT）
  *  4. スプレッドシートを開き直し、メニュー「競技者数の集約 → シートを準備する」
  *  5. 「団体一覧」に団体名と照合キーを入れ、「トークンを発行して専用URLを作る」
  *  6. デプロイ → 新しいデプロイ → 種類「ウェブアプリ」/ 実行ユーザー「自分」/ アクセス「全員」→ デプロイ
@@ -25,6 +25,7 @@ const PAGE_URL = 'https://map.saitamabaseball.com/koushin.html';
 const BASE_DATE = '';          // 例: '2026年4月1日'（空なら提出ページは「案内に記載の基準日」と表示）
 const DEADLINE = '';           // 例: '2027年1月31日（日）'（空なら表示しない）
 const TEAMS_WEBHOOK_URL = '';  // 提出があったらTeamsに通知（空なら通知しない）
+const REQUIRE_CONSENT = true;  // 二次利用（公表・チームマップ等）への同意を提出の必須条件にする
 
 const ORG_SHEET = '団体一覧';
 const LOG_SHEET = '提出ログ';
@@ -36,10 +37,12 @@ const ORG_HEADERS = ['団体名', '照合キー（チームマップの所属名
   '最終提出日時', '提出回数', 'チーム数', '男子', '女子', '合計', '最新の受付番号', 'メモ', '読み取り方の記憶（自動・編集しない）'];
 const FORMAT_COL = 14;          // 団体一覧の「読み取り方の記憶」列
 const FORMAT_ROLES = ['skip', 'team', 'city', 'addr', 'male', 'female', 'total', 'mgr', 'gender', 'person', 'place', 'hp'];
+// 列を増やすときは末尾に足す（前年度までのシートと列の位置を合わせるため）
 const LOG_HEADERS = ['受付番号', '受付日時', '団体名', '担当者名', '連絡先メール', '事務局への連絡', 'チーム数', '男子', '女子', '合計',
-  '継続', '新規', '要確認の行', '登録なし申告', '元ファイル', '読み取り形式'];
+  '継続', '新規', '要確認の行', '登録なし申告', '元ファイル', '読み取り形式', '構成員未登録', '解散・休止', '二次利用の同意'];
 const DATA_HEADERS = ['受付番号', '受付日時', '団体名', 'チーム名', '市区町村', '男子', '女子', '合計', 'マネージャー',
-  '活動場所', 'ホームページ', '区分', '前年度のチーム名', '前年度の人数', '確認事項'];
+  '活動場所', 'ホームページ', '区分', '前年度のチーム名', '前年度の人数', '確認事項', '登録状況'];
+const STATUSES = ['登録あり', '構成員未登録', '解散・休止'];
 const DROP_HEADERS = ['受付番号', '受付日時', '団体名', 'チーム名', '市区町村', '前年度の人数'];
 
 const MAX_TEAMS = 3000;
@@ -52,7 +55,7 @@ function doGet(e) {
       const o = findOrg_(p.k);
       if (!o) return json_({ ok: false, error: 'URLが正しくありません' });
       return json_({
-        ok: true, year: SURVEY_YEAR, baseDate: BASE_DATE, deadline: DEADLINE,
+        ok: true, year: SURVEY_YEAR, baseDate: BASE_DATE, deadline: DEADLINE, requireConsent: REQUIRE_CONSENT,
         org: { name: o.name, keys: o.keys, lastSubmitted: o.last, teamCount: o.teamCount, formats: o.formats }
       });
     }
@@ -83,6 +86,7 @@ function submitSurvey_(d) {
   const teams = Array.isArray(d.teams) ? d.teams : [];
   if (!teams.length) return { ok: false, error: 'チームが1件もありません' };
   if (teams.length > MAX_TEAMS) return { ok: false, error: 'チーム数が多すぎます' };
+  if (REQUIRE_CONSENT && d.consent !== true) return { ok: false, error: '二次利用への同意が必要です' };
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -92,16 +96,24 @@ function submitSurvey_(d) {
     const at = Utilities.formatDate(now, 'Asia/Tokyo', 'yyyy/MM/dd HH:mm:ss');
     const id = Utilities.formatDate(now, 'Asia/Tokyo', 'MMddHHmmss') + '-' + Math.floor(Math.random() * 900 + 100);
 
-    let sm = 0, sf = 0, st = 0, cont = 0, chk = 0;
+    // 解散・休止のチームは記録するが、チーム数・人数の合計には入れない
+    let sm = 0, sf = 0, st = 0, cont = 0, chk = 0, unreg = 0, closed = 0;
     const rows = teams.map(function (t) {
       const male = int_(t.male), female = int_(t.female), mgr = int_(t.mgr);
       const total = (male === '' && female === '') ? int_(t.total) : (Number(male) || 0) + (Number(female) || 0);
-      sm += Number(male) || 0; sf += Number(female) || 0; st += Number(total) || 0;
-      if (t.status === '継続') cont++;
+      const kind = (t.kind || t.status) === '継続' ? '継続' : '新規';   // 旧版のページは status に区分を入れていた
+      const status = STATUSES.indexOf(t.status) >= 0 ? t.status : '登録あり';
+      if (status === '解散・休止') closed++;
+      else {
+        sm += Number(male) || 0; sf += Number(female) || 0; st += Number(total) || 0;
+        if (kind === '継続') cont++;
+        if (status === '構成員未登録') unreg++;
+      }
       if (str_(t.checks)) chk++;
       return [id, at, o.name, str_(t.name), str_(t.city), male, female, total, mgr,
-        str_(t.place), str_(t.hp), t.status === '継続' ? '継続' : '新規', str_(t.prevName), int_(t.prevTotal), str_(t.checks, 500)];
+        str_(t.place), str_(t.hp), kind, str_(t.prevName), int_(t.prevTotal), str_(t.checks, 500), status];
     });
+    const live = teams.length - closed;
     appendRows_(sheet_(ss, DATA_SHEET, DATA_HEADERS), rows);
 
     const dropped = (Array.isArray(d.dropped) ? d.dropped : []).slice(0, MAX_TEAMS)
@@ -110,15 +122,17 @@ function submitSurvey_(d) {
 
     const rep = d.rep || {}, src = d.source || {};
     appendRows_(sheet_(ss, LOG_SHEET, LOG_HEADERS), [[id, at, o.name, str_(rep.name), str_(rep.email), str_(d.note, 2000),
-      teams.length, sm, sf, st, cont, teams.length - cont, chk, dropped.length, str_(src.file), src.mode === 'roster' ? '選手名簿' : '人数表']]);
+      live, sm, sf, st, cont, live - cont, chk, dropped.length, str_(src.file),
+      src.mode === 'roster' ? '選手名簿' : src.mode === 'prev' ? '前年度の一覧から入力' : '人数表',
+      unreg, closed, d.consent === true ? '同意' : '未同意']]);
 
     // 団体一覧の提出状況
     const os = ss.getSheetByName(ORG_SHEET);
     const count = (Number(os.getRange(o.row, 7).getValue()) || 0) + 1;
-    os.getRange(o.row, 5, 1, 8).setValues([[count > 1 ? '提出済み（' + count + '回）' : '提出済み', at, count, teams.length, sm, sf, st, id]]);
+    os.getRange(o.row, 5, 1, 8).setValues([[count > 1 ? '提出済み（' + count + '回）' : '提出済み', at, count, live, sm, sf, st, id]]);
     saveFormat_(os, o, d.format);
 
-    notify_(o.name, rep.name, teams.length, st, chk, id);
+    notify_(o.name, rep.name, live, st, chk, id);
     return { ok: true, id: id, receivedAt: at };
   } finally {
     lock.releaseLock();
@@ -164,6 +178,11 @@ function sheet_(ss, name, headers) {
     sh = ss.insertSheet(name);
     sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#eef2f8');
     sh.setFrozenRows(1);
+  } else {
+    // 前の版で作ったシートには、末尾に足した列の見出しが無いので書き足す
+    const cur = sh.getRange(1, 1, 1, headers.length).getValues()[0];
+    const from = cur.findIndex(function (h, i) { return !String(h).trim() && i > 0; });
+    if (from > 0) sh.getRange(1, from + 1, 1, headers.length - from).setValues([headers.slice(from)]).setFontWeight('bold').setBackground('#eef2f8');
   }
   return sh;
 }
@@ -214,6 +233,7 @@ function setupSheets() {
   const os = sheet_(ss, ORG_SHEET, ORG_HEADERS);
   if (os.getLastRow() < 2) {
     // 2025年度の所属名（チームマップ）に合わせた初期値。団体名・照合キーは実際に合わせて直す
+    // 照合キー「所属名の一部#チーム名の一部」は、その所属のうちチーム名も合うチームだけ（1チームずつ回答する大学など）
     const init = [
       ['埼玉県野球連盟（一般）', '埼玉県野球連盟（一般）'],
       ['埼玉県野球連盟（学童）', '学童'],
@@ -226,7 +246,14 @@ function setupSheets() {
       ['リトルシニア関東連盟 北関東支部', 'リトルシニア'],
       ['全日本少年硬式野球連盟（ヤング）', 'ヤング'],
       ['日本ポニーベースボール協会 関東連盟', 'ポニー'],
-      ['埼玉県内の大学（野球協議会加盟）', '大学']
+      ['東洋大学 硬式野球部', '大学#東洋大学'],
+      ['立正大学 硬式野球部', '大学#立正大学'],
+      ['平成国際大学 硬式野球部', '大学#平成国際大学'],
+      ['立教大学 硬式野球部', '大学#立教大学'],
+      ['城西大学 硬式野球部', '大学#城西大学'],
+      ['共栄大学 硬式野球部', '大学#共栄大学'],
+      ['埼玉武蔵ヒートベアーズ', '埼玉武蔵ヒートベアーズ'],
+      ['埼玉県障がい者野球連盟', '障がい者野球']
     ].map(function (r) { return [r[0], r[1], '', '', '未提出', '', 0, '', '', '', '', '', '', '']; });
     os.getRange(2, 1, init.length, ORG_HEADERS.length).setValues(init);
   }
@@ -262,7 +289,8 @@ function buildLatest() {
     if (r[0] && r[11]) latest[String(r[0]).trim()] = String(r[11]);
   });
   const rows = ds.getRange(2, 1, ds.getLastRow() - 1, DATA_HEADERS.length).getValues()
-    .filter(function (r) { return latest[String(r[2]).trim()] === String(r[0]); });
+    .filter(function (r) { return latest[String(r[2]).trim()] === String(r[0]); })
+    .map(function (r) { if (!r[15]) r[15] = '登録あり'; return r; });   // 列を足す前の提出は「登録あり」
   let ls = ss.getSheetByName(LATEST_SHEET);
   if (ls) ls.clear(); else ls = ss.insertSheet(LATEST_SHEET);
   ls.getRange(1, 1, 1, DATA_HEADERS.length).setValues([DATA_HEADERS]).setFontWeight('bold').setBackground('#eef2f8');

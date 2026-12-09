@@ -98,6 +98,9 @@
   #teams-tbl tr.lv-err td{background:#fff5f5}
   #teams-tbl tr.lv-err td:first-child{box-shadow:inset 4px 0 0 var(--spba-red)}
   #teams-tbl tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 var(--spba-orange)}
+  #teams-tbl tr.closed td{color:#9aa0aa}
+  #teams-tbl tr.closed input,#teams-tbl tr.closed select:not(.st-sel){opacity:.5}
+  #teams-tbl .st-sel{max-width:118px}
   #teams-tbl input.bad,#teams-tbl select.bad{border-color:var(--spba-red);background:#fff}
   .iss{white-space:normal;min-width:220px;font-size:12px}
   .iss div{margin:1px 0}
@@ -189,7 +192,8 @@
     </details>
     <details class="paste">
       <summary>手元に表が無い場合</summary>
-      <div class="row muted"><a href="#" id="dl-template">記入用の様式（CSV）</a>をダウンロードして記入し、ここに入れてください。</div>
+      <div class="row"><button class="btn" id="btn-prev"><span class="msi">history</span>前年度の一覧から入力する</button><span class="muted" id="prev-n"></span></div>
+      <div class="row muted">または <a href="#" id="dl-template">記入用の様式（CSV）</a> に記入して、ここに入れてください。</div>
     </details>
     <div class="privacy"><span class="msi">lock</span>ファイルはこのパソコンの中だけで読みます。選手の氏名などは送信も保存もしません。</div>
     <div id="org-msg"></div>
@@ -243,6 +247,7 @@
       <label for="rep-mail">連絡先メール<span class="req">必須</span></label><input id="rep-mail" type="email" autocomplete="email" placeholder="確認のご連絡用">
       <label for="rep-note">事務局への連絡</label><textarea id="rep-note" style="min-height:60px" placeholder="任意（例：マネージャーは含めていません）"></textarea>
     </div>
+    <div class="confirm" id="chk-consent-wrap"><label class="chk"><input type="checkbox" id="chk-consent"><span>提出データ（個人情報を除く）を協議会が公表・チームマップ等に二次利用することに同意します<span class="req" id="consent-req">必須</span></span></label></div>
     <div id="result"></div>
   </section>
 
@@ -273,9 +278,9 @@
      リポジトリ内の vendor/ を優先し、無ければ公式CDN。vendor/ へは node scripts/vendor-sheetjs.js で取得する -->
 <script src="vendor/xlsx.full.min.js"></script>
 <script>window.XLSX || document.write('<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"><\/script>');</script>
-<script src="config.js?v=20261208"></script>
+<script src="config.js?v=20261209"></script>
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="data/teams-data.js?v=20261111"></script>
-<script src="js/koushin.js?v=20261208c"></script>
+<script src="js/koushin.js?v=20261209"></script>
 </body>
 </html>
