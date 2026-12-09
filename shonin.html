@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#1b2842">
-<title>マップ承認ページ（公園・チーム／事務局用）</title>
+<title>埼玉県野球マップ 事務局デスク</title>
 <!-- Material Symbols (Rounded) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -263,12 +263,35 @@
   .wk-na{color:var(--ink-3)}
   .wk-sns li{grid-template-columns:6.5em minmax(0,1fr)}
   .sn-scroll{overflow-x:auto}
-  .sn-posts{min-width:640px}
+  .sn-posts{min-width:720px}
   .sn-posts td+td+td,.sn-posts th+th+th{text-align:right;white-space:nowrap}
   .sn-posts td a{color:var(--ink);text-decoration:none;font-weight:600}
   .sn-posts td a:hover{text-decoration:underline}
   .sn-date{white-space:nowrap;color:var(--ink-3)}
   .sn-chart{height:110px}
+  .sn-tip{position:fixed;z-index:50;transform:translate(-50%,-100%);background:var(--ink,#111);color:#fff;font-size:12px;font-weight:600;padding:5px 9px;border-radius:6px;white-space:nowrap;pointer-events:none}
+  .sn-tip[hidden]{display:none}
+  .ac-chart rect{cursor:crosshair}
+  .ac-chart rect.is-hover{fill:var(--spba-red,#c8102e)}
+  .sn-hit{fill:transparent}
+  .ac-chart rect.sn-hit.is-hover{fill:rgba(0,0,0,.08)}
+  .sn-acct{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin:0 0 14px}
+  .sn-acct img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid var(--border)}
+  .sn-acct b{display:block;font-size:15px}
+  .sn-acct a{font-size:12px;color:var(--ink-3)}
+  .sn-acct dl{display:flex;gap:22px;margin:0 0 0 auto}
+  .sn-acct dt{font-size:11px;color:var(--ink-3)}
+  .sn-acct dd{margin:0;font-size:16px;font-weight:700}
+  .sn-post{display:flex;gap:10px;align-items:flex-start}
+  .sn-post img{width:52px;height:52px;object-fit:cover;flex:none;background:var(--border)}
+  .sn-flow{list-style:none;margin:0;padding:0;counter-reset:fl}
+  .sn-flow li{display:grid;grid-template-columns:minmax(0,13em) 7em minmax(0,1fr);gap:4px 12px;align-items:baseline;padding:9px 0 9px 30px;border-bottom:1px solid var(--border);position:relative;font-size:13px}
+  .sn-flow li::before{counter-increment:fl;content:counter(fl);position:absolute;left:0;top:9px;width:20px;height:20px;border-radius:50%;background:var(--spba-navy);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+  .sn-flow b{font-size:17px;text-align:right}
+  .sn-flow b small{font-size:11px;font-weight:600;margin-left:2px}
+  .sn-fl{font-weight:600}
+  .sn-fh{grid-column:1 / -1;color:var(--ink-3);font-size:11px}
+  @media (max-width:560px){.sn-flow li{grid-template-columns:minmax(0,1fr) auto}.sn-flow li .ac-diff{grid-column:1 / -1}}
   .sn-line{height:90px}
   .sn-line polyline{fill:none;stroke:var(--spba-navy);stroke-width:2;vector-effect:non-scaling-stroke}
   .sn-tight{margin:0 0 8px}
@@ -315,7 +338,7 @@
 <header id="admin-header">
   <span class="ah-logo"><span class="msi">verified_user</span></span>
   <div>
-    <div class="ah-title">マップ承認ページ <span class="ah-sub">公園・チーム／事務局用</span></div>
+    <div class="ah-title">事務局デスク <span class="ah-sub">埼玉県野球マップ</span></div>
   </div>
   <span class="ah-spacer"></span>
   <button class="ah-refresh" id="refresh-btn" type="button" style="display:none">
@@ -328,7 +351,7 @@
   <div id="gate" style="display:none">
     <span class="gate-icon"><span class="msi">lock</span></span>
     <h2>合言葉を入力</h2>
-    <p>事務局用の承認ページです。<br>合言葉を入力してください。</p>
+    <p>事務局用のページです。<br>合言葉を入力してください。</p>
     <p class="gate-err" id="gate-err"></p>
     <input type="password" id="gate-input" placeholder="合言葉" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text">
     <button type="button" id="gate-btn">開く</button>
@@ -368,7 +391,7 @@
 
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="js/shonin-access.js?v=20261208b"></script>
-<script src="js/shonin-sns.js?v=20261209"></script>
+<script src="js/shonin-sns.js?v=20261209c"></script>
 <script src="js/shonin-week.js?v=20261209"></script>
 <script src="js/shonin.js?v=20261208d"></script>
 </body>

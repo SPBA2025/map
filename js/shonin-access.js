@@ -135,7 +135,7 @@
     var P = periodWord(d);
     var html = renderPicker();
     if (d.__asked && !d.period) {
-      html += '<p class="ac-warn"><span class="msi">warning</span><span>承認ページの GAS が期間の指定にまだ対応していないため、昨日までの30日を表示しています（TeamCode.gs と Analytics.gs を最新版にして「新バージョン」でデプロイすると選べます）。</span></p>';
+      html += '<p class="ac-warn"><span class="msi">warning</span><span>事務局デスクの GAS が期間の指定にまだ対応していないため、昨日までの30日を表示しています（TeamCode.gs と Analytics.gs を最新版にして「新バージョン」でデプロイすると選べます）。</span></p>';
     }
     html += d.period ? renderTotalsPeriod(d.totals || {}, d.period, d.minDate || MIN_DATE) : renderTotals(d.totals || {});
     html += section('show_chart', '推移', (d.period ? P : '昨日までの30日'), renderDaily(d.daily || []));
