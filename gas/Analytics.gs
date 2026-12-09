@@ -302,7 +302,7 @@ function ga_growth_(prop, range) {
       var n = String(r.d[0] || '').split('｜')[0].replace(/の野球チーム一覧.*$/, '').replace(/野球チームを探す$/, '一覧').replace(/^市町村から/, '市町村の') || '(不明)';
       top[n] = (top[n] || 0) + r.m[0];
     });
-    return { views: v, top: ga_top_(top, 8, 'その他') };
+    return { views: v, top: ga_top_(top, 8, 'その他'), all: top };
   });
 
   g.kit = safe(function () {

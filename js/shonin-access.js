@@ -391,7 +391,36 @@
   function renderArea(a) {
     if (!a) return empty('この数字はまだ取れていません。');
     if (!a.views) return empty('この期間に市町村ページの表示はありません。');
-    return '<p class="ac-big">合計 <b class="num">' + fmt(a.views) + '回</b></p>' + renderBars(a.top || [], '回');
+    return '<p class="ac-big">合計 <b class="num">' + fmt(a.views) + '回</b></p>' + renderBars(a.top || [], '回') + renderAreaGap(a.all);
+  }
+
+  // 市町村ごと：ページの表示と、マップに載っているチーム数を並べる（次に声をかける先を決めるため）
+  function renderAreaGap(all) {
+    if (!all || !window.TEAM_INDEX || !window.SAITAMA_MUNI) return '';
+    var teams = {};
+    window.TEAM_INDEX.forEach(function (t) {
+      var m = t[1] || ''; teams[m] = (teams[m] || 0) + 1;
+      if (m.indexOf('さいたま市') === 0 && m !== 'さいたま市') teams['さいたま市'] = (teams['さいたま市'] || 0) + 1;
+    });
+    var names = {}; Object.keys(window.SAITAMA_MUNI).forEach(function (k) { names[window.SAITAMA_MUNI[k]] = 1; });
+    var rows = Object.keys(names).map(function (n) { return { n: n, v: Number(all[n]) || 0, t: teams[n] || 0 }; });
+    var seen = rows.filter(function (r) { return r.v > 0; }).sort(function (x, y) { return y.v - x.v; });
+    if (!seen.length) return '';
+    var unseen = rows.filter(function (r) { return !r.v; });
+    var per = function (r) { return r.t ? Math.round(r.v / r.t * 10) / 10 : null; };
+    var table = function (list) {
+      return '<div class="sn-scroll"><table class="wk-table sn-pages"><thead><tr><th>市町村</th><th>ページの表示</th><th>載っているチーム</th><th>1チームあたりの表示</th></tr></thead><tbody>' +
+        list.map(function (r) { var p = per(r); return '<tr><td><b>' + esc(r.n) + '</b></td><td>' + fmt(r.v) + '回</td><td>' + fmt(r.t) + '</td><td>' + (p == null ? '<span class="ac-diff down">掲載なし</span>' : fmt(p) + '回') + '</td></tr>'; }).join('') +
+        '</tbody></table></div>';
+    };
+    var cand = seen.filter(function (r) { return r.v >= 3; }).sort(function (x, y) {
+      var px = x.t ? x.v / x.t : Infinity, py = y.t ? y.v / y.t : Infinity; return (py - px) || (y.v - x.v);
+    }).slice(0, 5);
+    var html = '<p class="wk-lead">市町村ごとの見られ方と、載っているチーム数（上位12）</p>' + table(seen.slice(0, 12));
+    if (cand.length) html += '<p class="wk-lead">声をかける候補（見られているのに、載っているチームが少ない順）</p>' + table(cand) +
+      '<p class="ac-hint">探している人がいるのにチームの情報が少ない市町村です。連盟や学校へ掲載をお願いする先の目安になります。</p>';
+    html += '<p class="ac-hint">この期間に1回も見られていない市町村：' + unseen.length + '（' + rows.length + 'のうち）。さいたま市は区の分も合わせたチーム数です。</p>';
+    return html;
   }
 
   function renderKit(k) {
