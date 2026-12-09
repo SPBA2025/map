@@ -112,7 +112,7 @@ function weeklyDigestPayload_(d) {
     { type: 'FactSet', facts: digestFacts_(d) }
   ];
   if (d.errors.length) body.push({ type: 'TextBlock', text: '読めなかった項目：' + d.errors.join('、'), isSubtle: true, wrap: true, size: 'Small' });
-  body.push({ type: 'TextBlock', text: '[承認ページを開く（今週タブ）](' + DIGEST_PAGE_URL + ')', wrap: true, weight: 'Bolder', color: 'Accent', spacing: 'Medium' });
+  body.push({ type: 'TextBlock', text: '[事務局デスクを開く（今週タブ）](' + DIGEST_PAGE_URL + ')', wrap: true, weight: 'Bolder', color: 'Accent', spacing: 'Medium' });
   return {
     type: 'message',
     attachments: [{

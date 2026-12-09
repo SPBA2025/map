@@ -68,7 +68,7 @@
       var t = d.updated ? new Date(d.updated) : null;
       opt.setStatus('SNS・ホームページ' + (t && !isNaN(t.getTime()) ? '（集計 ' + (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + ('0' + t.getMinutes()).slice(-2) + '）' : ''), false);
       var ic = document.querySelector('#status-bar .msi'); if (ic) ic.textContent = 'campaign';
-      list.innerHTML = '<div class="sn">' + renderIg(d.ig || {}) + (SHOW_X ? renderX(d.x || {}) : '') + renderHp(d.hp || {}) + '</div>';
+      list.innerHTML = '<div class="sn">' + renderFlow(d.flow, d.ig || {}, d.hp || {}) + renderIg(d.ig || {}) + (SHOW_X ? renderX(d.x || {}) : '') + renderHp(d.hp || {}) + '</div>';
       bindX(opt);
     });
   }
@@ -79,6 +79,42 @@
   }
   function tile(label, val, unit, sub, main) {
     return '<div class="ac-t' + (main ? ' ac-t-main' : '') + '"><span class="ac-tl">' + label + '</span><b class="num">' + fmt(val) + '<small>' + unit + '</small></b>' + (sub || '') + '</div>';
+  }
+
+  // 周知 → マップ → 行動
+  function renderFlow(fl, ig, hp) {
+    if (!fl || !fl.ok) return '';
+    var s = fl.src || {}, e = fl.ev || {};
+    var g = function (a) { return a || [0, 0]; };
+    var step = function (label, cur, prev, unit, hint) {
+      return '<li><span class="sn-fl">' + label + '</span><b class="num">' + fmt(cur) + '<small>' + unit + '</small></b>' + diff(cur, prev, unit) + (hint ? '<small class="sn-fh">' + hint + '</small>' : '') + '</li>';
+    };
+    var body = '<ol class="sn-flow">' +
+      (ig.ok ? step('Instagram で見られた', (ig.t7 || {}).views, (ig.t7p || {}).views, '回', '') : '') +
+      (hp.ok ? step('ホームページに来た', (hp.totals || {}).u7, (hp.totals || {}).u7p, '人', '') : '') +
+      step('Instagram からマップへ', g(s.ig)[0], g(s.ig)[1], '人', 'プロフィールや投稿のリンクから') +
+      step('ホームページからマップへ', g(s.hp)[0], g(s.hp)[1], '人', '') +
+      step('マップでチームを開いた', g(e.team_pin_click)[0], g(e.team_pin_click)[1], '回', '') +
+      step('チームの HP・SNS へ進んだ', g(e.external_link)[0], g(e.external_link)[1], '回', '') +
+      step('体験申込ボタンを押した', g(e.cta_apply)[0], g(e.cta_apply)[1], '回', '') +
+      '</ol><p class="ac-hint">マップ全体の訪問者は ' + fmt(g(s.all)[0]) + '人（前の7日 ' + fmt(g(s.all)[1]) + '人）。Instagram のアプリ内から来た人は「直接」に数えられることがあり、実際より少なめに出ます。</p>';
+    return sec('route', '周知からマップ・入部の入口まで', '直近7日', body);
+  }
+
+  // 投稿の型ごとの成績
+  function igTypes(posts) {
+    var by = {};
+    posts.forEach(function (p) {
+      if (p.views == null) return;
+      var o = by[p.type] || (by[p.type] = { n: 0, v: 0, r: 0, s: 0, f: 0 });
+      o.n++; o.v += num(p.views); o.r += num(p.reach); o.s += num(p.saves) + num(p.shares); o.f += num(p.follows);
+    });
+    var keys = Object.keys(by).sort(function (a, b) { return by[b].v / by[b].n - by[a].v / by[a].n; });
+    if (keys.length < 2) return '';
+    return '<p class="wk-lead">投稿の型ごとの成績（最近' + posts.length + '件・1投稿あたり）</p><div class="sn-scroll"><table class="wk-table sn-pages"><thead><tr><th>型</th><th>本数</th><th>表示</th><th>見た人</th><th>保存・シェア</th><th>フォロー</th></tr></thead><tbody>' +
+      keys.map(function (k) { var o = by[k]; var a = function (x) { return fmt(Math.round(x / o.n * 10) / 10); };
+        return '<tr><td><b>' + esc(k) + '</b></td><td>' + o.n + '</td><td>' + a(o.v) + '</td><td>' + a(o.r) + '</td><td>' + a(o.s) + '</td><td>' + a(o.f) + '</td></tr>'; }).join('') +
+      '</tbody></table></div>';
   }
 
   // 日ごとの棒グラフ（30日）
@@ -151,7 +187,7 @@
     return '<p class="wk-lead">' + lead + '</p><div class="sn-scroll"><table class="wk-table sn-posts"><thead><tr><th>投稿日</th><th>投稿</th><th>' + (hasV7 ? '伸び' : '1日あたり') + '</th><th>表示</th><th>見た人</th><th>いいね</th><th>保存</th><th>シェア</th>' + (hasFollows ? '<th>フォロー</th>' : '') + '</tr></thead><tbody>' +
       posts.map(function (p) {
         var v = p[key];
-        return '<tr><td class="sn-date">' + md(p.date) + '</td><td><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.cap || '(本文なし)') + '</a><small>' + esc(p.type) + '</small></td>' +
+        return '<tr><td class="sn-date">' + md(p.date) + '</td><td><a class="sn-post" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + (p.img ? '<img src="' + esc(p.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<span>' + esc(p.cap || '(本文なし)') + '<small>' + esc(p.type) + '</small></span></a></td>' +
           '<td class="sn-grow"><b>' + (v == null ? '—' : (hasV7 ? '+' : '') + fmt(v)) + '</b><i style="width:' + Math.round(num(v) / mx * 100) + '%"></i></td>' +
           '<td>' + fmt(p.views) + '</td><td>' + fmt(p.reach) + '</td><td>' + fmt(p.likes) + '</td><td>' + fmt(p.saves) + '</td><td>' + fmt(p.shares) + '</td>' + (hasFollows ? '<td>' + fmt(p.follows) + '</td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>' + note;
@@ -180,6 +216,7 @@
       '</dl>';
     body += igFollowers(ig);
     body += igPosts(ig);
+    body += igTypes(ig.posts || []);
     return sec('photo_camera', 'Instagram', ig.username ? '@' + esc(ig.username) : '', body);
   }
 

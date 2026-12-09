@@ -21,7 +21,7 @@
  *   5. TeamCode.gs の doGet / doPost に sns / xEntry の受け口があることを確かめ、「新バージョン」でデプロイ
  */
 
-var SNS_CACHE_KEY = 'sns_summary_v1';
+var SNS_CACHE_KEY = 'sns_summary_v2';
 var SNS_CACHE_SEC = 3600;
 var IG_STATS_API  = 'https://graph.instagram.com/v23.0';
 var X_SHEET_NAME  = 'X記録';
@@ -38,7 +38,7 @@ function snsSummary_(opt) {
     var hit = cache.get(SNS_CACHE_KEY);
     if (hit) { try { return JSON.parse(hit); } catch (e) {} }
   }
-  var out = { ok: true, updated: new Date().toISOString(), ig: igStats_(), x: xStats_(), hp: hpStats_() };
+  var out = { ok: true, updated: new Date().toISOString(), ig: igStats_(), x: xStats_(), hp: hpStats_(), flow: flowStats_() };
   try { cache.put(SNS_CACHE_KEY, JSON.stringify(out), SNS_CACHE_SEC); } catch (e) {}
   return out;
 }
@@ -128,7 +128,7 @@ function igStats_() {
     dailyArr.forEach(function (x) { if (x.d >= d30) newF30 += Number(x.f) || 0; if (x.d >= d7) newF7 += Number(x.f) || 0; });
 
     // 最近の投稿
-    var media = igGet_('me/media', { fields: 'id,caption,media_product_type,media_type,permalink,timestamp,like_count,comments_count', limit: IG_POST_LIMIT, access_token: tok }).data || [];
+    var media = igGet_('me/media', { fields: 'id,caption,media_product_type,media_type,permalink,timestamp,like_count,comments_count,media_url,thumbnail_url', limit: IG_POST_LIMIT, access_token: tok }).data || [];
     var posts = media.map(function (m) {
       var ins = igPostInsights_(m.id, tok);
       var cap = String(m.caption || '').replace(/\s+/g, ' ').trim();
@@ -138,7 +138,7 @@ function igStats_() {
         type: (m.media_product_type === 'REELS') ? 'リール' : (m.media_type === 'CAROUSEL_ALBUM' ? '複数枚' : (m.media_type === 'VIDEO' ? '動画' : '画像')),
         url: m.permalink,
         likes: m.like_count, comments: m.comments_count,
-        id: m.id, ts: m.timestamp,
+        id: m.id, ts: m.timestamp, img: m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url) || '',
         reach: ins.reach, views: ins.views, saves: ins.saved, shares: ins.shares,
         follows: ins.follows, pv: ins.profile_visits
       };
@@ -335,6 +335,35 @@ function hpStats_() {
   } catch (err) {
     var msg = String(err && err.message || err);
     return { ok: false, error: /permission|PERMISSION_DENIED|403/i.test(msg) ? 'permission' : 'api', message: msg.slice(0, 200) };
+  }
+}
+
+// ═══ 周知 → マップ → 行動（マップの GA4。直近7日と前の7日） ═══
+function flowStats_() {
+  var pid = PropertiesService.getScriptProperties().getProperty('GA4_PROPERTY_ID');
+  if (!pid || typeof AnalyticsData === 'undefined') return { ok: false, error: 'no_property' };
+  var prop = 'properties/' + String(pid).replace(/^properties\//, '').trim();
+  var ranges = [
+    { startDate: '7daysAgo', endDate: 'yesterday', name: 'cur' },
+    { startDate: '14daysAgo', endDate: '8daysAgo', name: 'prev' }
+  ];
+  try {
+    var src = { ig: [0, 0], hp: [0, 0], all: [0, 0] };
+    ga_run_(prop, { dateRanges: ranges, dimensions: [{ name: 'sessionSource' }], metrics: [{ name: 'activeUsers' }], limit: 250 })
+      .forEach(function (r) {
+        var s = String(r.d[0] || '').toLowerCase(), i = r.d[1] === 'prev' ? 1 : 0;
+        src.all[i] += r.m[0];
+        if (/instagram|(^|\.)ig$/.test(s)) src.ig[i] += r.m[0];
+        else if (/saitamabaseball\.com/.test(s) && !/^map\./.test(s)) src.hp[i] += r.m[0];
+      });
+    var ev = {};
+    ga_run_(prop, {
+      dateRanges: ranges, dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }],
+      dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ['team_pin_click', 'external_link', 'cta_apply'] } } }
+    }).forEach(function (r) { var o = ev[r.d[0]] || (ev[r.d[0]] = [0, 0]); o[r.d[1] === 'prev' ? 1 : 0] += r.m[0]; });
+    return { ok: true, src: src, ev: ev };
+  } catch (err) {
+    return { ok: false, error: 'api', message: String(err && err.message || err).slice(0, 200) };
   }
 }
 
