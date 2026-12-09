@@ -221,6 +221,8 @@ function analytics_(opt) {
       daily: daily, pages: pages, channels: channels, devices: devices, events: events, teams: teams,
       growth: growth
     };
+    // 期間を指定したとき：Instagram・ホームページ・周知からマップへ の同じ期間の数字（SnsStats.gs）
+    if (per && typeof snsPeriod_ === 'function') { try { out.sns = snsPeriod_(per.start, per.end); } catch (e) { out.sns = null; } }
     try { cache.put(cacheKey, JSON.stringify(out), GA_CACHE_SEC); } catch (e) {}   // 100KB を超えるとキャッシュできない（そのまま返す）
     return out;
   } catch (err) {
