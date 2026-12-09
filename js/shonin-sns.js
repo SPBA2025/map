@@ -184,12 +184,12 @@
       ? '投稿ごとの伸び（' + md(ig.baseDate) + ' からの表示の増え方が多い順）'
       : '投稿ごとの見られ方（1日あたりの表示が多い順）';
     var note = hasV7 ? '' : '<p class="ac-hint">「この7日でどれだけ伸びたか」は、毎朝の記録が2日分たまると出ます。それまでは、投稿してからの1日あたりの表示で並べています。</p>';
-    return '<p class="wk-lead">' + lead + '</p><div class="sn-scroll"><table class="wk-table sn-posts"><thead><tr><th>投稿日</th><th>投稿</th><th>' + (hasV7 ? '伸び' : '1日あたり') + '</th><th>表示</th><th>見た人</th><th>いいね</th><th>保存</th><th>シェア</th>' + (hasFollows ? '<th>フォロー</th>' : '') + '</tr></thead><tbody>' +
+    return '<p class="wk-lead">' + lead + '</p><div class="sn-scroll"><table class="wk-table sn-posts"><thead><tr><th>投稿日</th><th>投稿</th><th>' + (hasV7 ? '伸び' : '1日あたり') + '</th><th>表示</th><th>見た人</th><th>いいね</th><th>コメント</th><th>保存</th><th>シェア</th>' + (hasFollows ? '<th>フォロー</th>' : '') + '</tr></thead><tbody>' +
       posts.map(function (p) {
         var v = p[key];
-        return '<tr><td class="sn-date">' + md(p.date) + '</td><td><a class="sn-post" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + (p.img ? '<img src="' + esc(p.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<span>' + esc(p.cap || '(本文なし)') + '<small>' + esc(p.type) + '</small></span></a></td>' +
+        return '<tr><td class="sn-date">' + md(p.date) + (p.dow != null ? '（' + '日月火水木金土'.charAt(p.dow) + '）' : '') + (p.at ? '<small>' + esc(p.at) + '</small>' : '') + '</td><td><a class="sn-post" href="' + esc(p.url) + '" target="_blank" rel="noopener">' + (p.img ? '<img src="' + esc(p.img) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '') + '<span>' + esc(p.cap || '(本文なし)') + '<small>' + esc(p.type) + '</small></span></a></td>' +
           '<td class="sn-grow"><b>' + (v == null ? '—' : (hasV7 ? '+' : '') + fmt(v)) + '</b><i style="width:' + Math.round(num(v) / mx * 100) + '%"></i></td>' +
-          '<td>' + fmt(p.views) + '</td><td>' + fmt(p.reach) + '</td><td>' + fmt(p.likes) + '</td><td>' + fmt(p.saves) + '</td><td>' + fmt(p.shares) + '</td>' + (hasFollows ? '<td>' + fmt(p.follows) + '</td>' : '') + '</tr>';
+          '<td>' + fmt(p.views) + '</td><td>' + fmt(p.reach) + '</td><td>' + fmt(p.likes) + '</td><td>' + fmt(p.comments) + '</td><td>' + fmt(p.saves) + '</td><td>' + fmt(p.shares) + '</td>' + (hasFollows ? '<td>' + fmt(p.follows) + '</td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>' + note;
   }
 

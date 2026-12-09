@@ -138,7 +138,7 @@ function igStats_() {
         type: (m.media_product_type === 'REELS') ? 'リール' : (m.media_type === 'CAROUSEL_ALBUM' ? '複数枚' : (m.media_type === 'VIDEO' ? '動画' : '画像')),
         url: m.permalink,
         likes: m.like_count, comments: m.comments_count,
-        id: m.id, ts: m.timestamp, img: m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url) || '',
+        id: m.id, ts: m.timestamp, at: Utilities.formatDate(new Date(m.timestamp), tz, 'HH:mm'), dow: Number(Utilities.formatDate(new Date(m.timestamp), tz, 'u')) % 7, img: m.thumbnail_url || (m.media_type === 'VIDEO' ? '' : m.media_url) || '',
         reach: ins.reach, views: ins.views, saves: ins.saved, shares: ins.shares,
         follows: ins.follows, pv: ins.profile_visits
       };
@@ -374,6 +374,7 @@ function testSnsStats() {
   console.log([
     'Instagram: ' + (ig.ok ? ('@' + ig.username + ' フォロワー ' + ig.followers + '人 / 7日の表示 ' + ((ig.t7 || {}).views || '-') + ' / 投稿 ' + (ig.posts || []).length + '件') : ('読めません（' + ig.error + (ig.message ? '：' + ig.message : '') + '）')),
     'X: ' + (x.ok ? ('記録 ' + x.weeks.length + '週') : ('読めません（' + x.error + '）')),
+    '流れ: ' + (s.flow && s.flow.ok ? ('Instagram→マップ ' + s.flow.src.ig[0] + '人 / HP→マップ ' + s.flow.src.hp[0] + '人 / マップ全体 ' + s.flow.src.all[0] + '人 / チームを開いた ' + ((s.flow.ev.team_pin_click || [0])[0]) + '回') : ('読めません（' + ((s.flow || {}).error) + ((s.flow || {}).message ? '：' + s.flow.message : '') + '）')),
     'ホームページ: ' + (hp.ok ? ('7日の訪問者 ' + hp.totals.u7 + '人 / 表示 ' + hp.totals.v7 + '回') : ('読めません（' + hp.error + (hp.message ? '：' + hp.message : '') + '）'))
   ].join('\n'));
 }
