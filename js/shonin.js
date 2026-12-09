@@ -59,13 +59,41 @@
   function showTabs() {
     var tb = $('tabbar'); if (tb) tb.style.display = 'flex';
     // 今週・アクセスタブには「承認待ち／履歴」の切り替えがない
-    var vb = $('viewbar'); if (vb) vb.style.display = (currentTab === 'access' || currentTab === 'week' || currentTab === 'sns') ? 'none' : 'flex';
+    var appr = (currentTab === 'park' || currentTab === 'team');
+    var vb = $('viewbar'); if (vb) vb.style.display = appr ? 'flex' : 'none';
+    var bb = $('backbar'); if (bb) bb.style.display = appr ? 'flex' : 'none';
+    var bt = $('back-title'); if (bt) bt.textContent = currentTab === 'park' ? '公園の承認' : (currentTab === 'team' ? 'チームの承認' : '');
   }
   function hideTabs() {
     var tb = $('tabbar'); if (tb) tb.style.display = 'none';
     var vb = $('viewbar'); if (vb) vb.style.display = 'none';
+    var bb = $('backbar'); if (bb) bb.style.display = 'none';
   }
+  // タブの中の小見出し切り替え（見られ方・広報）。選んだものは覚えておき、読み直しても同じところを開く
+  var subSel = {};
+  window.ShoninDesk = {
+    sub: function (name, items) {
+      var cur = subSel[name] || items[0][0];
+      return '<div class="dk-sub" data-subnav="' + name + '">' + items.map(function (it) {
+        return '<button type="button" data-sub="' + it[0] + '"' + (it[0] === cur ? ' class="on"' : '') + '>' + esc(it[1]) + '</button>';
+      }).join('') + '</div>';
+    },
+    grp: function (name, key, first, html) {
+      var cur = subSel[name] || first;
+      return '<div class="dk-grp" data-grp="' + key + '"' + (key === cur ? '' : ' hidden') + '>' + html + '</div>';
+    },
+    open: function (name, key) { subSel[name] = key; }
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.dk-sub button');
+    if (!b) return;
+    var nav = b.parentNode, key = b.getAttribute('data-sub');
+    subSel[nav.getAttribute('data-subnav')] = key;
+    nav.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.querySelectorAll('#list .dk-grp').forEach(function (g) { g.hidden = g.getAttribute('data-grp') !== key; });
+  });
   function bindTabs() {
+    var back = $('back-btn'); if (back) back.addEventListener('click', function () { goTab('week'); });
     var tabs = document.querySelectorAll('#tabbar .tab');
     tabs.forEach(function (btn) {
       btn.addEventListener('click', function () { goTab(btn.dataset.tab); });
@@ -75,7 +103,8 @@
   function goTab(tab) {
     if (tab === currentTab) return;
     currentTab = tab;
-    document.querySelectorAll('#tabbar .tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
+    var top = (tab === 'park' || tab === 'team') ? 'week' : tab;   // 公園・チームの承認は「今日やること」の中
+    document.querySelectorAll('#tabbar .tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === top); });
     if ((tab === 'park' || tab === 'team') && currentView !== 'pending') {
       currentView = 'pending';
       document.querySelectorAll('#viewbar .view').forEach(function (b) { b.classList.toggle('on', b.dataset.view === 'pending'); });

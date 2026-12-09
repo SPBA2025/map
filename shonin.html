@@ -114,10 +114,25 @@
   #lightbox img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 8px 40px rgba(0,0,0,0.5)}
 
   /* ── タブ（公園/チーム） ── */
-  #tabbar{display:none;gap:8px;margin:0 0 10px}
-  #tabbar .tab{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:14px;font-weight:700;padding:10px 8px;border-radius:10px;border:1.5px solid var(--border);background:var(--surface-1);color:var(--ink-3);cursor:pointer;font-family:inherit;transition:background-color .15s,color .15s}
-  #tabbar .tab .msi{font-size:18px}
-  #tabbar .tab.on{background:var(--spba-navy);color:var(--spba-cream);border-color:var(--spba-navy)}
+  #tabbar{display:none;gap:0;margin:0 0 12px;border-bottom:2px solid var(--spba-navy)}
+  #tabbar .tab{flex:0 1 auto;font-size:15px;font-weight:700;padding:10px 22px;border:0;border-radius:0;background:transparent;color:var(--ink-3);cursor:pointer;font-family:inherit}
+  #tabbar .tab.on{background:var(--spba-navy);color:var(--spba-cream)}
+  #backbar{align-items:center;gap:12px;margin:0 0 10px;font-size:15px}
+  #back-btn{display:inline-flex;align-items:center;gap:2px;font:inherit;font-size:13px;font-weight:700;color:var(--spba-navy);background:var(--surface-1);border:1.5px solid var(--spba-navy);padding:6px 12px 6px 6px;cursor:pointer}
+  #back-btn .msi{font-size:18px}
+  .dk-say{font-size:16px;font-weight:700;line-height:1.6;margin:4px 0 14px;padding:12px 14px;border-left:4px solid var(--spba-navy);background:var(--surface-1)}
+  .dk-say small{display:block;font-size:12px;font-weight:400;color:var(--ink-3);margin-top:2px}
+  .dk-sub{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 6px;border-bottom:1px solid var(--border)}
+  .dk-sub button{font:inherit;font-size:14px;font-weight:700;color:var(--ink-3);background:none;border:0;border-bottom:2px solid transparent;padding:8px 2px;margin-bottom:-1px;cursor:pointer}
+  .dk-sub button.on{color:var(--spba-navy);border-bottom-color:var(--spba-navy)}
+  .dk-grp[hidden]{display:none}
+  .dk-grp>.ac-sec:first-child{border-top:none}
+  .dk-notice{list-style:none;margin:0;padding:0}
+  .dk-notice li{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);font-size:14px}
+  .dk-notice li:last-child{border-bottom:none}
+  .dk-notice small{display:block;font-size:12px;color:var(--ink-3)}
+  .dk-notice button{flex:none}
+  @media (max-width:560px){#tabbar .tab{flex:1;padding:10px 6px;font-size:14px}}
 
   /* ── 表示切替（承認待ち/履歴） ── */
   #viewbar{display:none;gap:6px;margin:0 0 14px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:4px}
@@ -370,11 +385,15 @@
 
   <!-- タブ（公園 / チーム） -->
   <div id="tabbar">
-    <button type="button" class="tab on" data-tab="week"><span class="msi">today</span>今週</button>
-    <button type="button" class="tab" data-tab="park"><span class="msi">park</span>公園</button>
-    <button type="button" class="tab" data-tab="team"><span class="msi">groups</span>チーム</button>
-    <button type="button" class="tab" data-tab="access"><span class="msi">insights</span>アクセス</button>
-    <button type="button" class="tab" data-tab="sns"><span class="msi">campaign</span>SNS・HP</button>
+    <button type="button" class="tab on" data-tab="week">今日やること</button>
+    <button type="button" class="tab" data-tab="access">見られ方</button>
+    <button type="button" class="tab" data-tab="sns">広報</button>
+  </div>
+
+  <!-- 公園・チームの承認を開いているときの戻り口 -->
+  <div id="backbar" style="display:none">
+    <button type="button" id="back-btn"><span class="msi">chevron_left</span>今日やることへ戻る</button>
+    <b id="back-title"></b>
   </div>
 
   <!-- 表示切替（承認待ち / 履歴） -->
@@ -402,9 +421,9 @@
 
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="data/teams-index.js?v=20261209" defer></script>
-<script src="js/shonin-access.js?v=20261209"></script>
-<script src="js/shonin-sns.js?v=20261209e"></script>
-<script src="js/shonin-week.js?v=20261209c"></script>
-<script src="js/shonin.js?v=20261208d"></script>
+<script src="js/shonin-access.js?v=20261209f"></script>
+<script src="js/shonin-sns.js?v=20261209f"></script>
+<script src="js/shonin-week.js?v=20261209f"></script>
+<script src="js/shonin.js?v=20261209f"></script>
 </body>
 </html>
