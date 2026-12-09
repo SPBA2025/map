@@ -147,7 +147,8 @@
         var W = 600, H = 90, lo = Math.min.apply(null, hist.map(function (r) { return r.f; })), hi = Math.max.apply(null, hist.map(function (r) { return r.f; }));
         var span = Math.max(hi - lo, 1);
         var pts = hist.map(function (r, i) { return (i / (hist.length - 1) * W).toFixed(1) + ',' + (H - 4 - (r.f - lo) / span * (H - 10)).toFixed(1); }).join(' ');
-        out += '<svg class="ac-chart sn-chart sn-line" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="フォロワー数の推移"><polyline points="' + pts + '"/></svg>' +
+        out += '<svg class="ac-chart sn-chart sn-line" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="フォロワー数の推移"><polyline points="' + pts + '"/>' +
+          hist.map(function (r, i) { var w = W / hist.length; return '<rect class="sn-hit" x="' + (i / (hist.length - 1) * W - w / 2).toFixed(1) + '" y="0" width="' + w.toFixed(1) + '" height="' + H + '"><title>' + md(r.d) + ' ' + fmt(r.f) + '人</title></rect>'; }).join('') + '</svg>' +
           '<p class="ac-dates"><span>' + md(first.d) + '</span><span>' + md(last.d) + '</span></p>';
       }
     }
@@ -217,7 +218,11 @@
     body += igFollowers(ig);
     body += igPosts(ig);
     body += igTypes(ig.posts || []);
-    return sec('photo_camera', 'Instagram', ig.username ? '@' + esc(ig.username) : '', body);
+    var head = '<div class="sn-acct">' + (ig.pic ? '<img src="' + esc(ig.pic) + '" alt="" referrerpolicy="no-referrer">' : '') +
+      '<div><b>' + esc(ig.name || ig.username || '') + '</b><a href="https://www.instagram.com/' + esc(ig.username || '') + '/" target="_blank" rel="noopener">@' + esc(ig.username || '') + '</a></div>' +
+      '<dl><div><dt>投稿</dt><dd>' + fmt(ig.media) + '</dd></div>' +
+      (ig.allViews ? '<div><dt>これまでの表示（全' + fmt(ig.allViews.n) + '投稿）</dt><dd>' + fmt(ig.allViews.v) + '回</dd></div>' : '') + '</dl></div>';
+    return sec('photo_camera', 'Instagram', '', head + body);
   }
 
   // ── X ──
@@ -316,6 +321,27 @@
     if ((hp.channels || []).length) body += '<p class="wk-lead">どこから来たか（30日）</p>' + bars(hp.channels, '人');
     return sec('language', 'ホームページ', 'saitamabaseball.com', body);
   }
+
+  // グラフの棒・線にカーソルや指を重ねると数字を出す（アクセスタブのグラフにも効く）
+  (function () {
+    var tip = null, cur = null;
+    function hide() { if (tip) tip.hidden = true; if (cur) cur.classList.remove('is-hover'); cur = null; }
+    function show(e) {
+      var t = e.target;
+      if (!t || !t.closest || t.tagName.toLowerCase() !== 'rect' || !t.closest('.ac-chart')) { hide(); return; }
+      var ti = t.querySelector('title'); if (!ti) { hide(); return; }
+      if (!tip) { tip = document.createElement('div'); tip.className = 'sn-tip'; document.body.appendChild(tip); }
+      if (cur !== t) { if (cur) cur.classList.remove('is-hover'); cur = t; t.classList.add('is-hover'); tip.textContent = ti.textContent; }
+      tip.hidden = false;
+      var p = e.touches ? e.touches[0] : e;
+      var x = Math.min(Math.max(p.clientX, 70), window.innerWidth - 70);
+      tip.style.left = x + 'px'; tip.style.top = (p.clientY - 14) + 'px';
+    }
+    document.addEventListener('mousemove', show);
+    document.addEventListener('touchstart', show, { passive: true });
+    document.addEventListener('touchmove', show, { passive: true });
+    document.addEventListener('scroll', hide, true);
+  })();
 
   window.ShoninSns = { load: load, fetchSummary: fetchSummary };
 })();

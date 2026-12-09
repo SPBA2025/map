@@ -100,7 +100,7 @@ function igStats_() {
   if (!tok) return { ok: false, error: 'no_token' };
   var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
   try {
-    var me = igGet_('me', { fields: 'username,followers_count,media_count', access_token: tok });
+    var me = igGet_('me', { fields: 'username,name,profile_picture_url,followers_count,media_count', access_token: tok });
     var now = new Date();
     var today = igDay_(now, tz);
     var d7 = igDay_(new Date(now.getTime() - 7 * SNS_DAY_MS), tz);
@@ -156,7 +156,7 @@ function igStats_() {
       p.perDay = Math.round(p.views / age);
     });
     return {
-      ok: true, username: me.username, followers: me.followers_count, media: me.media_count,
+      ok: true, username: me.username, name: me.name || '', pic: me.profile_picture_url || '', allViews: igAllViewsGet_(), followers: me.followers_count, media: me.media_count,
       newF7: newF7, newF30: newF30, t7: t7, t7p: t7p, t30: t30, daily: dailyArr, posts: posts, hist: snap.hist || [], baseDate: snap.baseDate || '',
       tokenAt: props.getProperty('IG_STATS_TOKEN_AT') || ''
     };
@@ -199,8 +199,44 @@ function igSnap_(me, posts, today, d7, tz) {
   return out;
 }
 
+// これまでの全投稿の表示回数の合計（投稿が多いと時間がかかるので、毎朝の記録のときだけ数え直す）
+function igAllViewsGet_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('IG_ALL_VIEWS') || 'null'); } catch (e) { return null; }
+}
+function igAllViewsUpdate_() {
+  var props = PropertiesService.getScriptProperties();
+  var tok = props.getProperty('IG_STATS_TOKEN');
+  if (!tok) return;
+  var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
+  var total = 0, n = 0, counted = 0, after = '', first = '';
+  for (var page = 0; page < 10; page++) {
+    var q = { fields: 'id,timestamp', limit: 50, access_token: tok };
+    if (after) q.after = after;
+    var r = igGet_('me/media', q);
+    (r.data || []).forEach(function (m) {
+      n++;
+      if (!first || m.timestamp < first) first = m.timestamp;
+      try {
+        var ins = igGet_(m.id + '/insights', { metric: 'views', access_token: tok });
+        var it = (ins.data || [])[0] || {};
+        var v = ((it.values || [{}])[0] || {}).value;
+        if (v == null && it.total_value) v = it.total_value.value;
+        if (v != null) { total += Number(v) || 0; counted++; }
+      } catch (e) {}
+    });
+    after = r.paging && r.paging.cursors && r.paging.next ? r.paging.cursors.after : '';
+    if (!after) break;
+  }
+  props.setProperty('IG_ALL_VIEWS', JSON.stringify({ v: total, n: n, counted: counted, d: igDay_(new Date(), tz), from: first ? igDay_(new Date(first), tz) : '' }));
+}
+
 // 毎朝の記録（だれも開かない日も推移が途切れないように）
-function snsDailySnapshot() { snsSummary_({ fresh: true }); }
+function snsDailySnapshot() {
+  try { igAllViewsUpdate_(); } catch (e) { console.warn('全投稿の合計を数えられませんでした: ' + e); }
+  var s = snsSummary_({ fresh: true });
+  var a = (s.ig || {}).allViews;
+  console.log('記録しました。フォロワー ' + (s.ig || {}).followers + '人' + (a ? ' / 全' + a.n + '投稿の表示合計 ' + a.v + '回' : ''));
+}
 
 // 長期トークンを延ばす（週1回・setupSnsTriggers で設定）
 function refreshIgStatsToken() {

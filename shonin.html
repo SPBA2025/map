@@ -269,6 +269,19 @@
   .sn-posts td a:hover{text-decoration:underline}
   .sn-date{white-space:nowrap;color:var(--ink-3)}
   .sn-chart{height:110px}
+  .sn-tip{position:fixed;z-index:50;transform:translate(-50%,-100%);background:var(--ink,#111);color:#fff;font-size:12px;font-weight:600;padding:5px 9px;border-radius:6px;white-space:nowrap;pointer-events:none}
+  .sn-tip[hidden]{display:none}
+  .ac-chart rect{cursor:crosshair}
+  .ac-chart rect.is-hover{fill:var(--spba-red,#c8102e)}
+  .sn-hit{fill:transparent}
+  .ac-chart rect.sn-hit.is-hover{fill:rgba(0,0,0,.08)}
+  .sn-acct{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin:0 0 14px}
+  .sn-acct img{width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid var(--border)}
+  .sn-acct b{display:block;font-size:15px}
+  .sn-acct a{font-size:12px;color:var(--ink-3)}
+  .sn-acct dl{display:flex;gap:22px;margin:0 0 0 auto}
+  .sn-acct dt{font-size:11px;color:var(--ink-3)}
+  .sn-acct dd{margin:0;font-size:16px;font-weight:700}
   .sn-post{display:flex;gap:10px;align-items:flex-start}
   .sn-post img{width:52px;height:52px;object-fit:cover;flex:none;background:var(--border)}
   .sn-flow{list-style:none;margin:0;padding:0;counter-reset:fl}
@@ -378,7 +391,7 @@
 
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="js/shonin-access.js?v=20261208b"></script>
-<script src="js/shonin-sns.js?v=20261209b"></script>
+<script src="js/shonin-sns.js?v=20261209c"></script>
 <script src="js/shonin-week.js?v=20261209"></script>
 <script src="js/shonin.js?v=20261208d"></script>
 </body>
