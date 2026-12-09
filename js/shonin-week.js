@@ -85,6 +85,7 @@
       renderSns(d.sns) +
       renderMisses(d.ga) +
       renderFresh(d) +
+      renderReport(d, now) +
       '</div>';
   }
 
@@ -169,6 +170,70 @@
   }
 
   // マップの見られ方（直近7日）
+  // ── 月の報告文（理事会・定例にそのまま貼れる文面） ──
+  function reportText(d, now) {
+    var L = [], ga = d.ga || {}, t = ga.totals || {}, g = ga.growth || {}, s = d.sns || {}, ig = s.ig || {}, hp = s.hp || {};
+    var from = now - 30 * 86400000;
+    var dt = function (ms) { var x = new Date(ms); return (x.getMonth() + 1) + '/' + x.getDate(); };
+    var cnt = function (arr, key) { return (arr || []).filter(function (x) { return num(x[key]) >= from; }).length; };
+    L.push('埼玉県野球マップ・広報の報告（' + dt(from) + '〜' + dt(now) + 'の30日）');
+    L.push('');
+    L.push('■ マップ');
+    if (d.ga) {
+      L.push('・訪問者 ' + fmt(t.u30) + '人、ページの表示 ' + fmt(t.v30) + '回');
+      var pages = (ga.pages || []).slice(0, 3);
+      if (pages.length) L.push('・よく見られたページ：' + pages.map(function (p) { return p.n + ' ' + fmt(p.x) + '回'; }).join('、'));
+      var tm = (ga.teams || []).slice(0, 5);
+      if (tm.length) L.push('・よく開かれたチーム：' + tm.map(function (p) { return p.n + '（' + fmt(p.x) + '回）'; }).join('、'));
+      var ar = ((g.area || {}).top || []).filter(function (p) { return p.n !== 'その他'; }).slice(0, 5);
+      if (ar.length) L.push('・よく見られた市町村：' + ar.map(function (p) { return p.n + '（' + fmt(p.x) + '回）'; }).join('、'));
+      var ms = (g.misses || []).slice(0, 5);
+      if (ms.length) L.push('・検索で見つからなかったことば：' + ms.map(function (p) { return p.n + '（' + fmt(p.x) + '回）'; }).join('、'));
+    } else L.push('・数字を読めませんでした');
+    L.push('');
+    L.push('■ 情報の更新');
+    if (d.parkHist) L.push('・公園：承認 ' + cnt(d.parkHist.approved, 'approvedAt') + '件、却下 ' + cnt(d.parkHist.rejected, 'rejectedAt') + '件');
+    if (d.teamHist) L.push('・チーム：承認 ' + cnt(d.teamHist.approved, 'when') + '件、却下 ' + cnt(d.teamHist.rejected, 'rejectedAt') + '件');
+    L.push('');
+    L.push('■ Instagram' + (ig.username ? '（@' + ig.username + '）' : ''));
+    if (ig.ok) {
+      L.push('・フォロワー ' + fmt(ig.followers) + '人（30日で +' + fmt(ig.newF30) + '人）');
+      L.push('・表示 ' + fmt((ig.t30 || {}).views) + '回、反応 ' + fmt((ig.t30 || {}).total_interactions) + '件' + (ig.allViews ? '（これまでの表示の合計 ' + fmt(ig.allViews.v) + '回・全' + fmt(ig.allViews.n) + '投稿）' : ''));
+      var d30 = new Date(from), iso = d30.getFullYear() + '-' + ('0' + (d30.getMonth() + 1)).slice(-2) + '-' + ('0' + d30.getDate()).slice(-2);
+      var top = (ig.posts || []).filter(function (p) { return p.date >= iso && p.views != null; }).sort(function (a, b) { return num(b.views) - num(a.views); }).slice(0, 3);
+      top.forEach(function (p, i) { L.push('・よく見られた投稿' + (i + 1) + '：' + md(Date.parse(p.date + 'T00:00:00')) + '「' + (p.cap || '').slice(0, 28) + '」表示 ' + fmt(p.views) + '回・いいね ' + fmt(p.likes)); });
+    } else L.push('・数字を読めませんでした');
+    L.push('');
+    L.push('■ ホームページ');
+    if (hp.ok) {
+      L.push('・訪問者 ' + fmt(hp.totals.u30) + '人、ページの表示 ' + fmt(hp.totals.v30) + '回（計測は 12/9 に開始）');
+      var hpP = (hp.pages || []).slice(0, 3);
+      if (hpP.length) L.push('・よく見られたページ：' + hpP.map(function (p) { return p.n + ' ' + fmt(p.x) + '回'; }).join('、'));
+    } else L.push('・数字を読めませんでした');
+    var fl = s.flow;
+    if (fl && fl.ok) {
+      L.push('');
+      L.push('■ 周知からマップへ（直近7日）');
+      L.push('・Instagram からマップへ ' + fmt(fl.src.ig[0]) + '人、ホームページからマップへ ' + fmt(fl.src.hp[0]) + '人');
+      L.push('・チームを開いた ' + fmt((fl.ev.team_pin_click || [0])[0]) + '回、チームの HP・SNS へ進んだ ' + fmt((fl.ev.external_link || [0])[0]) + '回、体験申込 ' + fmt((fl.ev.cta_apply || [0])[0]) + '回');
+    }
+    return L.join('\n');
+  }
+  function renderReport(d, now) {
+    return sec('assignment', '月の報告文', '直近30日・理事会や定例に貼る用',
+      '<textarea class="wk-report" id="wk-report" readonly rows="14">' + esc(reportText(d, now)) + '</textarea>' +
+      '<p><button type="button" class="wk-copy" data-copy="wk-report"><span class="msi">content_copy</span>コピーする</button><span class="sn-msg" id="wk-copied"></span></p>');
+  }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-copy]');
+    if (!b) return;
+    var ta = document.getElementById(b.getAttribute('data-copy')), msg = document.getElementById('wk-copied');
+    if (!ta) return;
+    var done = function () { if (msg) msg.textContent = 'コピーしました'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, function () { ta.select(); document.execCommand('copy'); done(); });
+    else { ta.select(); document.execCommand('copy'); done(); }
+  });
+
   function renderAccess(ga) {
     if (!ga) return sec('insights', 'マップの見られ方', '直近7日', cannot('アクセスの数字'));
     var t = ga.totals || {};

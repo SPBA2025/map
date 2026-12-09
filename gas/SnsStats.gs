@@ -199,6 +199,30 @@ function igSnap_(me, posts, today, d7, tz) {
   return out;
 }
 
+// 投稿した時間帯
+function igBand_(h) {
+  if (h >= 5 && h <= 10) return '朝（5〜10時）';
+  if (h >= 11 && h <= 14) return '昼（11〜14時）';
+  if (h >= 15 && h <= 18) return '夕方（15〜18時）';
+  if (h >= 19 && h <= 23) return '夜（19〜23時）';
+  return '深夜（0〜4時）';
+}
+
+// 本文のことばから投稿のジャンルを決める（上から順に、最初に当たったもの）
+var IG_GENRES = [
+  ['検診・医科学', /検診|肘|医科学|ケガ|けが|障害|ストレッチ|トレーナー/],
+  ['マップ・公園', /マップ|公園|キャッチボール/],
+  ['体験会・募集', /体験|募集|部員|入団|団員|参加者/],
+  ['大会・試合', /大会|試合|優勝|決勝|結果|トーナメント|リーグ|対戦/],
+  ['イベント・教室', /イベント|教室|クリニック|セミナー|講習|開催|フェス/],
+  ['チーム・人の紹介', /紹介|インタビュー|スポーツ少年団|クラブ|選手|監督|コーチ/]
+];
+function igGenre_(caption) {
+  var c = String(caption || '');
+  for (var i = 0; i < IG_GENRES.length; i++) { if (IG_GENRES[i][1].test(c)) return IG_GENRES[i][0]; }
+  return 'お知らせ・その他';
+}
+
 // これまでの全投稿の表示回数の合計（投稿が多いと時間がかかるので、毎朝の記録のときだけ数え直す）
 function igAllViewsGet_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('IG_ALL_VIEWS') || 'null'); } catch (e) { return null; }
@@ -209,8 +233,10 @@ function igAllViewsUpdate_() {
   if (!tok) return;
   var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
   var total = 0, n = 0, counted = 0, after = '', first = '';
+  var an = { dow: {}, band: {}, genre: {}, type: {} };
+  var add = function (grp, key, v, e) { var o = an[grp][key] || (an[grp][key] = { n: 0, v: 0, e: 0 }); o.n++; o.v += v; o.e += e; };
   for (var page = 0; page < 10; page++) {
-    var q = { fields: 'id,timestamp', limit: 50, access_token: tok };
+    var q = { fields: 'id,timestamp,caption,media_type,media_product_type,like_count,comments_count', limit: 50, access_token: tok };
     if (after) q.after = after;
     var r = igGet_('me/media', q);
     (r.data || []).forEach(function (m) {
@@ -221,13 +247,21 @@ function igAllViewsUpdate_() {
         var it = (ins.data || [])[0] || {};
         var v = ((it.values || [{}])[0] || {}).value;
         if (v == null && it.total_value) v = it.total_value.value;
-        if (v != null) { total += Number(v) || 0; counted++; }
+        if (v != null) {
+          v = Number(v) || 0; total += v; counted++;
+          var e = (Number(m.like_count) || 0) + (Number(m.comments_count) || 0);
+          var t = new Date(m.timestamp);
+          add('dow', String(Number(Utilities.formatDate(t, tz, 'u')) % 7), v, e);
+          add('band', igBand_(Number(Utilities.formatDate(t, tz, 'H'))), v, e);
+          add('genre', igGenre_(m.caption), v, e);
+          add('type', (m.media_product_type === 'REELS') ? 'リール' : (m.media_type === 'CAROUSEL_ALBUM' ? '複数枚' : (m.media_type === 'VIDEO' ? '動画' : '画像')), v, e);
+        }
       } catch (e) {}
     });
     after = r.paging && r.paging.cursors && r.paging.next ? r.paging.cursors.after : '';
     if (!after) break;
   }
-  props.setProperty('IG_ALL_VIEWS', JSON.stringify({ v: total, n: n, counted: counted, d: igDay_(new Date(), tz), from: first ? igDay_(new Date(first), tz) : '' }));
+  props.setProperty('IG_ALL_VIEWS', JSON.stringify({ v: total, n: n, counted: counted, d: igDay_(new Date(), tz), from: first ? igDay_(new Date(first), tz) : '', an: an }));
 }
 
 // 毎朝の記録（だれも開かない日も推移が途切れないように）

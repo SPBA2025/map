@@ -101,6 +101,37 @@
     return sec('route', '周知からマップ・入部の入口まで', '直近7日', body);
   }
 
+  // 何が反応がいいか（これまでの全投稿を、曜日・時間帯・ジャンル・型で比べる）
+  function igAnalysis(all) {
+    var an = all && all.an;
+    if (!an) return '';
+    var DOW = '日月火水木金土';
+    var groups = [
+      ['genre', 'ジャンル（本文のことばで自動で分けたもの）', function (k) { return k; }],
+      ['band', '投稿した時間帯', function (k) { return k; }],
+      ['dow', '投稿した曜日', function (k) { return DOW.charAt(Number(k)) + '曜'; }],
+      ['type', '投稿の型', function (k) { return k; }]
+    ];
+    var finds = [], html = '';
+    groups.forEach(function (gr) {
+      var o = an[gr[0]] || {};
+      var rows = Object.keys(o).map(function (k) { var x = o[k]; return { n: gr[2](k), c: x.n, v: x.v / x.n, e: x.e / x.n }; });
+      if (rows.length < 2) return;
+      rows.sort(function (a, b) { return b.v - a.v; });
+      var mx = rows[0].v || 1;
+      var solid = rows.filter(function (r) { return r.c >= 3; });
+      if (solid.length >= 2) finds.push('<li><b>' + esc(gr[1].replace(/（.*$/, '')) + '</b>：いちばん見られているのは「' + esc(solid[0].n) + '」（1投稿あたり ' + fmt(Math.round(solid[0].v)) + '回・' + solid[0].c + '本）。いちばん少ない「' + esc(solid[solid.length - 1].n) + '」の ' + (Math.round(solid[0].v / Math.max(solid[solid.length - 1].v, 1) * 10) / 10) + '倍</li>');
+      html += '<p class="wk-lead">' + esc(gr[1]) + '</p><div class="sn-scroll"><table class="wk-table sn-pages sn-an"><thead><tr><th></th><th>本数</th><th>1投稿あたりの表示</th><th>1投稿あたりのいいね・コメント</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          return '<tr' + (r.c < 3 ? ' class="sn-few"' : '') + '><td><b>' + esc(r.n) + '</b></td><td>' + r.c + '</td><td class="sn-grow"><b>' + fmt(Math.round(r.v)) + '</b><i style="width:' + Math.round(r.v / mx * 100) + '%"></i></td><td>' + fmt(Math.round(r.e * 10) / 10) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    });
+    if (!html) return '';
+    return '<h4 class="sn-h4">何が反応がいいか（これまでの全' + fmt(all.counted || all.n) + '投稿）</h4>' +
+      (finds.length ? '<ul class="sn-finds">' + finds.join('') + '</ul>' : '') + html +
+      '<p class="ac-hint">本数が2本以下の行は薄く出しています（たまたまの差かもしれないため、比べる文には入れていません）。毎朝数え直します。</p>';
+  }
+
   // 投稿の型ごとの成績
   function igTypes(posts) {
     var by = {};
@@ -218,6 +249,7 @@
     body += igFollowers(ig);
     body += igPosts(ig);
     body += igTypes(ig.posts || []);
+    body += igAnalysis(ig.allViews);
     var head = '<div class="sn-acct">' + (ig.pic ? '<img src="' + esc(ig.pic) + '" alt="" referrerpolicy="no-referrer">' : '') +
       '<div><b>' + esc(ig.name || ig.username || '') + '</b><a href="https://www.instagram.com/' + esc(ig.username || '') + '/" target="_blank" rel="noopener">@' + esc(ig.username || '') + '</a></div>' +
       '<dl><div><dt>投稿</dt><dd>' + fmt(ig.media) + '</dd></div>' +
