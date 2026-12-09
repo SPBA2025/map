@@ -3,7 +3,7 @@
  *
  * チーム承認 GAS（SnsStats.gs）の ?action=sns&token=合言葉 を読み、
  *  - Instagram（API で自動。フォロワー・直近7日の表示や反応・最近の投稿）
- *  - X（無料の API では数字が取れないため、事務局が週1回ここから入れる）
+ *  - X（無料の API では数字が取れず手入力になるため、2026-12-09 から表示を止めている。SHOW_X を true にすると戻る）
  *  - ホームページ（Wix に入れた GA4）
  * を表示する。GAS 側は1時間キャッシュ。「更新」のときだけ fresh=1。
  *
@@ -14,6 +14,7 @@
   'use strict';
 
   var lastOpt = null;
+  var SHOW_X = false; // X は自動で取れないので当面出さない（GAS 側の X記録・xEntry は残してある）
 
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
@@ -67,7 +68,7 @@
       var t = d.updated ? new Date(d.updated) : null;
       opt.setStatus('SNS・ホームページ' + (t && !isNaN(t.getTime()) ? '（集計 ' + (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + ('0' + t.getMinutes()).slice(-2) + '）' : ''), false);
       var ic = document.querySelector('#status-bar .msi'); if (ic) ic.textContent = 'campaign';
-      list.innerHTML = '<div class="sn">' + renderIg(d.ig || {}) + renderX(d.x || {}) + renderHp(d.hp || {}) + '</div>';
+      list.innerHTML = '<div class="sn">' + renderIg(d.ig || {}) + (SHOW_X ? renderX(d.x || {}) : '') + renderHp(d.hp || {}) + '</div>';
       bindX(opt);
     });
   }
@@ -78,6 +79,82 @@
   }
   function tile(label, val, unit, sub, main) {
     return '<div class="ac-t' + (main ? ' ac-t-main' : '') + '"><span class="ac-tl">' + label + '</span><b class="num">' + fmt(val) + '<small>' + unit + '</small></b>' + (sub || '') + '</div>';
+  }
+
+  // 日ごとの棒グラフ（30日）
+  function dayBars(rows, key, unit, label) {
+    var n = rows.length; if (!n) return '';
+    var W = 600, H = 110, bw = W / n;
+    var max = Math.max.apply(null, rows.map(function (r) { return num(r[key]); }).concat([1]));
+    var bars = rows.map(function (r, i) {
+      var v = num(r[key]), h = Math.round(v / max * (H - 6));
+      var dow = new Date(r.d + 'T00:00:00').getDay();
+      return '<rect class="ac-bar' + ((dow === 0 || dow === 6) ? ' we' : '') + '" x="' + (i * bw + 1).toFixed(1) + '" y="' + (H - h) + '" width="' + Math.max(bw - 2, 1).toFixed(1) + '" height="' + Math.max(h, v ? 1 : 0) + '"><title>' + md(r.d) + ' ' + fmt(v) + unit + '</title></rect>';
+    }).join('');
+    return '<p class="ac-cap">' + label + '（いちばん多い日 ' + fmt(max) + unit + '）</p>' +
+      '<svg class="ac-chart sn-chart" viewBox="0 0 ' + W + ' ' + (H + 2) + '" preserveAspectRatio="none" role="img" aria-label="' + label + '">' +
+      '<line class="ac-axis" x1="0" y1="' + H + '" x2="' + W + '" y2="' + H + '"/>' + bars + '</svg>' +
+      '<p class="ac-dates"><span>' + md(rows[0].d) + '</span><span>' + md(rows[n - 1].d) + '</span></p>';
+  }
+
+  // フォロワーの推移と、増えた日に出していた投稿
+  function igFollowers(ig) {
+    var daily = (ig.daily || []).filter(function (r) { return r.f != null; });
+    var posts = ig.posts || [];
+    var out = '<p class="wk-lead">フォロワーの増え方</p>';
+    var hist = ig.hist || [];
+    if (hist.length >= 2) {
+      var first = hist[0], last = hist[hist.length - 1];
+      var dd = num(last.f) - num(first.f);
+      out += '<p class="ac-hint sn-tight">' + md(first.d) + ' の <b>' + fmt(first.f) + '人</b> → ' + md(last.d) + ' の <b>' + fmt(last.f) + '人</b>（' + (dd >= 0 ? '+' : '') + fmt(dd) + '人）</p>';
+      if (hist.length >= 5) {
+        var W = 600, H = 90, lo = Math.min.apply(null, hist.map(function (r) { return r.f; })), hi = Math.max.apply(null, hist.map(function (r) { return r.f; }));
+        var span = Math.max(hi - lo, 1);
+        var pts = hist.map(function (r, i) { return (i / (hist.length - 1) * W).toFixed(1) + ',' + (H - 4 - (r.f - lo) / span * (H - 10)).toFixed(1); }).join(' ');
+        out += '<svg class="ac-chart sn-chart sn-line" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" role="img" aria-label="フォロワー数の推移"><polyline points="' + pts + '"/></svg>' +
+          '<p class="ac-dates"><span>' + md(first.d) + '</span><span>' + md(last.d) + '</span></p>';
+      }
+    }
+    if (!daily.length) return out + '<p class="ac-empty">日ごとの数字はまだありません。</p>';
+    out += dayBars(daily, 'f', '人', '新しくフォローした人（日ごと・30日）');
+    // 増えた日トップ3と、その日・前の日の投稿
+    var byDay = {};
+    posts.forEach(function (p) { (byDay[p.date] = byDay[p.date] || []).push(p); });
+    var prevDay = function (d) { var t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() - 1); return ymd(t); };
+    var top = daily.slice().sort(function (a, b) { return num(b.f) - num(a.f); }).filter(function (r) { return num(r.f) > 0; }).slice(0, 3);
+    if (top.length) {
+      out += '<ul class="sn-spikes">' + top.map(function (r) {
+        var ps = (byDay[r.d] || []).concat(byDay[prevDay(r.d)] || []);
+        var what = ps.length
+          ? ps.map(function (p) { return '<a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.cap || '(本文なし)') + '</a>'; }).join('、')
+          : '<span class="wk-na">この日・前の日の投稿はなし</span>';
+        return '<li><b>' + md(r.d) + '</b><span class="sn-up">+' + fmt(r.f) + '人</span><span class="sn-what">' + what + '</span></li>';
+      }).join('') + '</ul>';
+    }
+    if (hist.length < 2) out += '<p class="ac-hint">フォロワーの合計の推移は、今日から毎朝1回ずつ記録してためていきます。</p>';
+    return out;
+  }
+
+  // 投稿ごと：伸びている順
+  function igPosts(ig) {
+    var posts = (ig.posts || []).slice();
+    if (!posts.length) return '';
+    var hasV7 = posts.some(function (p) { return p.v7 != null; });
+    var key = hasV7 ? 'v7' : 'perDay';
+    posts.sort(function (a, b) { return num(b[key]) - num(a[key]); });
+    var mx = Math.max.apply(null, posts.map(function (p) { return num(p[key]); }).concat([1]));
+    var hasFollows = posts.some(function (p) { return p.follows != null; });
+    var lead = hasV7
+      ? '投稿ごとの伸び（' + md(ig.baseDate) + ' からの表示の増え方が多い順）'
+      : '投稿ごとの見られ方（1日あたりの表示が多い順）';
+    var note = hasV7 ? '' : '<p class="ac-hint">「この7日でどれだけ伸びたか」は、毎朝の記録が2日分たまると出ます。それまでは、投稿してからの1日あたりの表示で並べています。</p>';
+    return '<p class="wk-lead">' + lead + '</p><div class="sn-scroll"><table class="wk-table sn-posts"><thead><tr><th>投稿日</th><th>投稿</th><th>' + (hasV7 ? '伸び' : '1日あたり') + '</th><th>表示</th><th>見た人</th><th>いいね</th><th>保存</th><th>シェア</th>' + (hasFollows ? '<th>フォロー</th>' : '') + '</tr></thead><tbody>' +
+      posts.map(function (p) {
+        var v = p[key];
+        return '<tr><td class="sn-date">' + md(p.date) + '</td><td><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.cap || '(本文なし)') + '</a><small>' + esc(p.type) + '</small></td>' +
+          '<td class="sn-grow"><b>' + (v == null ? '—' : (hasV7 ? '+' : '') + fmt(v)) + '</b><i style="width:' + Math.round(num(v) / mx * 100) + '%"></i></td>' +
+          '<td>' + fmt(p.views) + '</td><td>' + fmt(p.reach) + '</td><td>' + fmt(p.likes) + '</td><td>' + fmt(p.saves) + '</td><td>' + fmt(p.shares) + '</td>' + (hasFollows ? '<td>' + fmt(p.follows) + '</td>' : '') + '</tr>';
+      }).join('') + '</tbody></table></div>' + note;
   }
 
   // ── Instagram ──
@@ -101,14 +178,8 @@
       '<div><dt>表示（30日）</dt><dd>' + fmt(t30.views) + '回</dd></div>' +
       '<div><dt>反応（30日）</dt><dd>' + fmt(t30.total_interactions) + '件</dd></div>' +
       '</dl>';
-    var posts = ig.posts || [];
-    if (posts.length) {
-      body += '<p class="wk-lead">最近の投稿</p><div class="sn-scroll"><table class="wk-table sn-posts"><thead><tr><th>日付</th><th>投稿</th><th>見た人</th><th>いいね</th><th>保存</th><th>シェア</th></tr></thead><tbody>' +
-        posts.map(function (p) {
-          return '<tr><td class="sn-date">' + md(p.date) + '</td><td><a href="' + esc(p.url) + '" target="_blank" rel="noopener">' + esc(p.cap || '(本文なし)') + '</a><small>' + esc(p.type) + '</small></td>' +
-            '<td>' + fmt(p.reach) + '</td><td>' + fmt(p.likes) + '</td><td>' + fmt(p.saves) + '</td><td>' + fmt(p.shares) + '</td></tr>';
-        }).join('') + '</tbody></table></div>';
-    }
+    body += igFollowers(ig);
+    body += igPosts(ig);
     return sec('photo_camera', 'Instagram', ig.username ? '@' + esc(ig.username) : '', body);
   }
 
@@ -192,6 +263,18 @@
         return '<li><span class="ac-bn">' + esc(r.n) + '</span><span class="ac-bt"><i style="width:' + Math.round(num(r.x) / mx * 100) + '%"></i></span><span class="ac-bv">' + fmt(r.x) + '<small>' + unit + '</small></span></li>';
       }).join('') + '</ul>';
     };
+    var p7 = hp.pages7 || [];
+    if (p7.length) {
+      body += '<p class="wk-lead">どのページが見られているか（直近7日・前の7日との比較）</p><div class="sn-scroll"><table class="wk-table sn-pages"><thead><tr><th>ページ</th><th>表示</th><th>前の7日</th><th>増減</th><th>見た人</th></tr></thead><tbody>' +
+        p7.map(function (r) {
+          var dd = num(r.c) - num(r.pv);
+          return '<tr><td><a href="https://www.saitamabaseball.com' + esc(r.p) + '" target="_blank" rel="noopener">' + esc(r.n) + '</a><small>' + esc(r.p) + '</small></td><td><b>' + fmt(r.c) + '</b></td><td>' + fmt(r.pv) + '</td>' +
+            '<td><span class="ac-diff ' + (dd > 0 ? 'up' : (dd < 0 ? 'down' : '')) + '">' + (dd > 0 ? '+' : '') + fmt(dd) + '</span></td><td>' + fmt(r.u) + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    } else {
+      body += '<p class="ac-hint">ページごとの数字は、計測を入れた翌日から出ます（12/9 に計測を開始）。</p>';
+    }
+    if ((hp.daily || []).length && num(t.v30)) body += dayBars(hp.daily, 'v', '回', 'ページの表示（日ごと・30日）');
     if ((hp.pages || []).length) body += '<p class="wk-lead">よく見られたページ（30日）</p>' + bars(hp.pages, '回');
     if ((hp.channels || []).length) body += '<p class="wk-lead">どこから来たか（30日）</p>' + bars(hp.channels, '人');
     return sec('language', 'ホームページ', 'saitamabaseball.com', body);

@@ -19,6 +19,7 @@ var DIGEST_PARK_GAS_URL = 'https://script.google.com/macros/s/AKfycbyBqycA_v8614
 var DIGEST_PAGE_URL     = 'https://map.saitamabaseball.com/shonin.html';
 var DIGEST_WAIT_DAYS    = 7;
 var DIGEST_DAY_MS       = 86400000;
+var DIGEST_SHOW_X       = false; // X は手入力のため当面まとめに出さない
 
 // 送る内容を作る（送らない）
 function buildWeeklyDigest_() {
@@ -94,7 +95,8 @@ function digestFacts_(d) {
     facts.push({ title: 'ページの表示（7日）', value: d.v7 + '回' + digestDiff_(d.v7, d.v7p, '回') });
   }
   if (d.ig) facts.push({ title: 'Instagram', value: 'フォロワー ' + d.ig.f + '人（7日で+' + (d.ig.nf || 0) + '人）・表示 ' + (d.ig.v == null ? '-' : d.ig.v + '回' + digestDiff_(d.ig.v, d.ig.vp, '回')) });
-  if (d.xw) facts.push({ title: 'X', value: 'フォロワー ' + (d.xw[0].f == null ? '-' : d.xw[0].f + '人') + '・表示 ' + (d.xw[0].imp == null ? '-' : d.xw[0].imp + '回') + '（' + d.xw[0].w.slice(5).replace('-', '/') + 'までの週）' });
+  if (!DIGEST_SHOW_X) { /* X は自動で取れないので当面出さない */ }
+  else if (d.xw) facts.push({ title: 'X', value: 'フォロワー ' + (d.xw[0].f == null ? '-' : d.xw[0].f + '人') + '・表示 ' + (d.xw[0].imp == null ? '-' : d.xw[0].imp + '回') + '（' + d.xw[0].w.slice(5).replace('-', '/') + 'までの週）' });
   else if (typeof snsSummary_ === 'function') facts.push({ title: 'X', value: '今週の数字が未入力です（承認ページの SNS・HP タブから）' });
   if (d.hp) facts.push({ title: 'ホームページ（7日）', value: '訪問者 ' + d.hp.u7 + '人' + digestDiff_(d.hp.u7, d.hp.u7p, '人') + '・表示 ' + d.hp.v7 + '回' });
   if (d.misses && d.misses.length) facts.push({ title: '見つからなかった検索', value: d.misses.map(function (m) { return m.n + '（' + m.x + '回）'; }).join('、') });
