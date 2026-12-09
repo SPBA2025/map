@@ -204,7 +204,9 @@
     if (ig.ok) rows.push('<li><span class="wk-rt">Instagram</span><span>フォロワー <b class="num">' + fmt(ig.followers) + '</b>人（7日で +' + fmt(ig.newF7) + '人）・表示 ' + fmt((ig.t7 || {}).views) + '回' + dd((ig.t7 || {}).views, (ig.t7p || {}).views, '回') + '</span></li>');
     else rows.push('<li><span class="wk-rt">Instagram</span><span class="wk-na">' + (ig.error === 'no_token' ? 'まだつながっていません' : (ig.error === 'token_expired' ? 'トークンが切れています' : '読めませんでした')) + '</span></li>');
     var xw = (s.x && s.x.weeks) || [];
-    if (xw.length) rows.push('<li><span class="wk-rt">X</span><span>フォロワー <b class="num">' + fmt(xw[0].f) + '</b>人' + dd(xw[0].f, (xw[1] || {}).f, '人') + '・表示 ' + fmt(xw[0].imp) + '回（' + md(Date.parse(xw[0].w + 'T00:00:00')) + 'までの週）</span></li>');
+    var SHOW_X = false; // X は自動で取れないので当面出さない
+    if (!SHOW_X) { /* 出さない */ }
+    else if (xw.length) rows.push('<li><span class="wk-rt">X</span><span>フォロワー <b class="num">' + fmt(xw[0].f) + '</b>人' + dd(xw[0].f, (xw[1] || {}).f, '人') + '・表示 ' + fmt(xw[0].imp) + '回（' + md(Date.parse(xw[0].w + 'T00:00:00')) + 'までの週）</span></li>');
     else rows.push('<li><span class="wk-rt">X</span><span class="wk-na">今週の数字がまだ入っていません</span></li>');
     var hp = s.hp || {};
     if (hp.ok) rows.push('<li><span class="wk-rt">ホームページ</span><span>訪問者 <b class="num">' + fmt(hp.totals.u7) + '</b>人' + dd(hp.totals.u7, hp.totals.u7p, '人') + '・表示 ' + fmt(hp.totals.v7) + '回</span></li>');

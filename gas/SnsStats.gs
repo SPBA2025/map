@@ -17,7 +17,7 @@
  *   1. このファイルを追加して保存
  *   2. スクリプト プロパティに IG_STATS_TOKEN（と、ホームページの GA4 ができたら HP_GA4_PROPERTY_ID）を入れる
  *   3. testSnsStats を実行 → 実行ログで Instagram・X・ホームページが読めるか確認
- *   4. setupSnsTriggers を実行 → 毎週日曜の朝に Instagram のトークンを延ばす
+ *   4. setupSnsTriggers を実行 → 毎週日曜の朝に Instagram のトークンを延ばす＋毎朝6時台に記録を1行（シート「Instagram記録」）
  *   5. TeamCode.gs の doGet / doPost に sns / xEntry の受け口があることを確かめ、「新バージョン」でデプロイ
  */
 
@@ -27,6 +27,9 @@ var IG_STATS_API  = 'https://graph.instagram.com/v23.0';
 var X_SHEET_NAME  = 'X記録';
 var X_HEADERS     = ['記録日時', '週の終わり', 'フォロワー', '表示回数', '反応', 'メモ', '記録した人'];
 var SNS_DAY_MS    = 86400000;
+var IG_SNAP_SHEET = 'Instagram記録';   // 1日1行：フォロワー数と投稿ごとの表示回数（伸びの比較用）
+var IG_SNAP_HEAD  = ['日付', 'フォロワー', '投稿数', '投稿ごとの表示(JSON)'];
+var IG_POST_LIMIT = 25;
 
 function snsSummary_(opt) {
   opt = opt || {};
@@ -75,7 +78,7 @@ function igTotals_(tok, metrics, since, until) {
 }
 
 function igPostInsights_(id, tok) {
-  var sets = ['reach,views,saved,shares,total_interactions', 'reach,saved,shares', 'reach'];
+  var sets = ['reach,views,saved,shares,total_interactions,follows,profile_visits', 'reach,views,saved,shares,total_interactions', 'reach,saved,shares', 'reach'];
   for (var i = 0; i < sets.length; i++) {
     try {
       var r = igGet_(id + '/insights', { metric: sets[i], access_token: tok });
@@ -125,7 +128,7 @@ function igStats_() {
     dailyArr.forEach(function (x) { if (x.d >= d30) newF30 += Number(x.f) || 0; if (x.d >= d7) newF7 += Number(x.f) || 0; });
 
     // 最近の投稿
-    var media = igGet_('me/media', { fields: 'id,caption,media_product_type,media_type,permalink,timestamp,like_count,comments_count', limit: 12, access_token: tok }).data || [];
+    var media = igGet_('me/media', { fields: 'id,caption,media_product_type,media_type,permalink,timestamp,like_count,comments_count', limit: IG_POST_LIMIT, access_token: tok }).data || [];
     var posts = media.map(function (m) {
       var ins = igPostInsights_(m.id, tok);
       var cap = String(m.caption || '').replace(/\s+/g, ' ').trim();
@@ -135,12 +138,26 @@ function igStats_() {
         type: (m.media_product_type === 'REELS') ? 'リール' : (m.media_type === 'CAROUSEL_ALBUM' ? '複数枚' : (m.media_type === 'VIDEO' ? '動画' : '画像')),
         url: m.permalink,
         likes: m.like_count, comments: m.comments_count,
-        reach: ins.reach, views: ins.views, saves: ins.saved, shares: ins.shares
+        id: m.id, ts: m.timestamp,
+        reach: ins.reach, views: ins.views, saves: ins.saved, shares: ins.shares,
+        follows: ins.follows, pv: ins.profile_visits
       };
+    });
+
+    // 1日1回の記録（フォロワーの推移・投稿の伸びの比較用）
+    var snap = {};
+    try { snap = igSnap_(me, posts, today, d7, tz); } catch (e) { snap = { error: String(e).slice(0, 120) }; }
+    var base = snap.baseViews || null;
+    posts.forEach(function (p) {
+      if (p.views == null) return;
+      if (base && base[p.id] != null) p.v7 = Math.max(0, p.views - base[p.id]);
+      else if (snap.baseDate && p.date >= snap.baseDate) p.v7 = p.views;   // 比べる日より後の投稿は全部が伸び
+      var age = Math.max(1, Math.round((now.getTime() - new Date(p.ts).getTime()) / SNS_DAY_MS));
+      p.perDay = Math.round(p.views / age);
     });
     return {
       ok: true, username: me.username, followers: me.followers_count, media: me.media_count,
-      newF7: newF7, newF30: newF30, t7: t7, t7p: t7p, t30: t30, daily: dailyArr, posts: posts,
+      newF7: newF7, newF30: newF30, t7: t7, t7p: t7p, t30: t30, daily: dailyArr, posts: posts, hist: snap.hist || [], baseDate: snap.baseDate || '',
       tokenAt: props.getProperty('IG_STATS_TOKEN_AT') || ''
     };
   } catch (err) {
@@ -148,6 +165,42 @@ function igStats_() {
     return { ok: false, error: (err && err.igCode === 190) ? 'token_expired' : 'api', message: msg.slice(0, 200) };
   }
 }
+
+// その日の記録を「Instagram記録」シートに書き（同じ日は上書き）、推移と7日前の表示回数を返す
+function igSnap_(me, posts, today, d7, tz) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(IG_SNAP_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(IG_SNAP_SHEET);
+    sh.getRange(1, 1, 1, IG_SNAP_HEAD.length).setValues([IG_SNAP_HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  var views = {};
+  posts.forEach(function (p) { if (p.views != null) views[p.id] = p.views; });
+  var n = sh.getLastRow() - 1;
+  var rows = n > 0 ? sh.getRange(2, 1, n, IG_SNAP_HEAD.length).getValues() : [];
+  var day = function (v) { return (v instanceof Date) ? igDay_(v, tz) : String(v || '').trim(); };
+  var idx = -1;
+  for (var i = rows.length - 1; i >= 0; i--) { if (day(rows[i][0]) === today) { idx = i; break; } }
+  var rec = [today, me.followers_count, me.media_count, JSON.stringify(views)];
+  if (idx >= 0) { sh.getRange(idx + 2, 1, 1, rec.length).setValues([rec]); rows[idx] = rec; }
+  else { sh.appendRow(rec); rows.push(rec); }
+  var hist = rows.map(function (r) { return { d: day(r[0]), f: Number(r[1]) || 0 }; })
+    .filter(function (r) { return /^\d{4}-\d{2}-\d{2}$/.test(r.d); }).slice(-120);
+  // 比べる日：7日前以前でいちばん新しい日。まだ無ければ、今日より前でいちばん古い日
+  var baseRow = null;
+  rows.forEach(function (r) { var d = day(r[0]); if (d <= d7) baseRow = r; });
+  if (!baseRow) { for (var k = 0; k < rows.length; k++) { if (day(rows[k][0]) < today) { baseRow = rows[k]; break; } } }
+  var out = { hist: hist };
+  if (baseRow) {
+    out.baseDate = day(baseRow[0]);
+    try { out.baseViews = JSON.parse(baseRow[3] || '{}'); } catch (e) { out.baseViews = {}; }
+  }
+  return out;
+}
+
+// 毎朝の記録（だれも開かない日も推移が途切れないように）
+function snsDailySnapshot() { snsSummary_({ fresh: true }); }
 
 // 長期トークンを延ばす（週1回・setupSnsTriggers で設定）
 function refreshIgStatsToken() {
@@ -252,6 +305,24 @@ function hpStats_() {
       dimensions: [{ name: 'pageTitle' }], metrics: [{ name: 'screenPageViews' }],
       orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }], limit: 8
     }).map(function (r) { return { n: String(r.d[0] || '').replace(/\s*\|\s*埼玉県野球協議会\s*$/, '') || '(不明)', x: r.m[0] }; });
+    // ページごと：直近7日と前の7日
+    var pg = {};
+    ga_run_(prop, {
+      dateRanges: [
+        { startDate: '7daysAgo', endDate: 'yesterday', name: 'cur' },
+        { startDate: '14daysAgo', endDate: '8daysAgo', name: 'prev' }
+      ],
+      dimensions: [{ name: 'pagePath' }, { name: 'pageTitle' }], metrics: [{ name: 'screenPageViews' }, { name: 'activeUsers' }],
+      orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }], limit: 100
+    }).forEach(function (r) {
+      var path = r.d[0] || '/', o = pg[path] || (pg[path] = { p: path, n: '', c: 0, pv: 0, u: 0 });
+      var t = String(r.d[1] || '').replace(/\s*\|\s*埼玉県野球協議会\s*$/, '');
+      if (t && !o.n) o.n = t;
+      if (r.d[2] === 'prev') o.pv += r.m[0]; else { o.c += r.m[0]; o.u += r.m[1]; }
+    });
+    var pages7 = Object.keys(pg).map(function (k) { var o = pg[k]; if (!o.n) o.n = o.p; return o; })
+      .filter(function (o) { return o.c || o.pv; })
+      .sort(function (a, b) { return (b.c - a.c) || (b.pv - a.pv); }).slice(0, 12);
     var chAgg = {};
     ga_run_(prop, {
       dateRanges: [{ startDate: '30daysAgo', endDate: 'yesterday' }],
@@ -259,7 +330,7 @@ function hpStats_() {
     }).forEach(function (r) { var n = GA_CHANNEL_LABELS[r.d[0]] || r.d[0]; chAgg[n] = (chAgg[n] || 0) + r.m[0]; });
     return {
       ok: true, totals: { u7: c[0], v7: c[1], u7p: p[0], v7p: p[1], u30: m[0], v30: m[1] },
-      daily: daily, pages: pages, channels: ga_top_(chAgg, 6, 'その他')
+      daily: daily, pages: pages, pages7: pages7, channels: ga_top_(chAgg, 6, 'その他')
     };
   } catch (err) {
     var msg = String(err && err.message || err);
@@ -283,4 +354,12 @@ function setupSnsTriggers() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'refreshIgStatsToken') ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('refreshIgStatsToken').timeBased().onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(4).create();
   console.log('refreshIgStatsToken を毎週日曜 4時台に設定しました');
+  setupSnsSnapshotTrigger();
+}
+
+// 毎朝 6時台に Instagram の記録を1行残す（フォロワーの推移・投稿の伸び）
+function setupSnsSnapshotTrigger() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'snsDailySnapshot') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('snsDailySnapshot').timeBased().everyDays(1).atHour(6).create();
+  console.log('snsDailySnapshot を毎朝 6時台に設定しました');
 }
