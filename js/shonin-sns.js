@@ -248,7 +248,7 @@
       '</dl>';
     body += igFollowers(ig);
     body += igPosts(ig);
-    body += igTypes(ig.posts || []);
+    if (!(ig.allViews && ig.allViews.an)) body += igTypes(ig.posts || []);   // 全投稿の分析があるときは、そちらの「投稿の型」に任せる（同じ表が2つ並ばないように）
     body += igAnalysis(ig.allViews);
     var head = '<div class="sn-acct">' + (ig.pic ? '<img src="' + esc(ig.pic) + '" alt="" referrerpolicy="no-referrer">' : '') +
       '<div><b>' + esc(ig.name || ig.username || '') + '</b><a href="https://www.instagram.com/' + esc(ig.username || '') + '/" target="_blank" rel="noopener">@' + esc(ig.username || '') + '</a></div>' +

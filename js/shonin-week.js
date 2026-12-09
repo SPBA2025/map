@@ -73,6 +73,7 @@
       var ic = document.querySelector('#status-bar .msi'); if (ic) ic.textContent = 'today';
       list.innerHTML = render(d, now);
       bind(opt);
+      bindPeriod(opt);
     });
   }
 
@@ -219,8 +220,100 @@
     }
     return L.join('\n');
   }
+  // ── 期間を指定したまとめ ──
+  var lastData = null;
+  function iso(d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function jdate(s) { var a = String(s).split('-'); return Number(a[0]) + '/' + Number(a[1]) + '/' + Number(a[2]); }
+  function presets() {
+    var n = new Date(), y = n.getFullYear(), m = n.getMonth();
+    var fy = y - (m < 3 ? 1 : 0);
+    var yest = new Date(y, m, n.getDate() - 1);
+    return {
+      lastmonth: [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))],
+      thismonth: [iso(new Date(y, m, 1)), iso(yest)],
+      d90: [iso(new Date(y, m, n.getDate() - 90)), iso(yest)],
+      fy: [fy + '-04-01', iso(yest)]
+    };
+  }
+  function periodText(ga, d) {
+    var L = [], p = ga.period, t = ga.totals || {}, g = ga.growth || {}, s = ga.sns || {}, ig = s.ig, hp = s.hp, fl = s.flow;
+    var a = Date.parse(p.start + 'T00:00:00'), b = Date.parse(p.end + 'T00:00:00') + DAY;
+    var cnt = function (arr, key) { return (arr || []).filter(function (x) { var v = num(x[key]); return v >= a && v < b; }).length; };
+    var list = function (arr, n, u) { return (arr || []).filter(function (x) { return x.n !== 'その他'; }).slice(0, n).map(function (x) { return x.n + '（' + fmt(x.x) + u + '）'; }).join('、'); };
+    L.push('埼玉県野球マップ・広報のまとめ（' + jdate(p.start) + '〜' + jdate(p.end) + '・' + p.days + '日）');
+    L.push('');
+    L.push('■ マップ');
+    L.push('・訪問者 ' + fmt(t.u) + '人、ページの表示 ' + fmt(t.v) + '回' + (t.up ? '（その前の同じ日数は 訪問者 ' + fmt(t.up) + '人・表示 ' + fmt(t.vp) + '回）' : ''));
+    if ((ga.pages || []).length) L.push('・よく見られたページ：' + list(ga.pages, 3, '回'));
+    if ((ga.teams || []).length) L.push('・よく開かれたチーム：' + list(ga.teams, 5, '回'));
+    if (((g.area || {}).top || []).length) L.push('・よく見られた市町村：' + list(g.area.top, 5, '回'));
+    if ((g.misses || []).length) L.push('・検索で見つからなかったことば：' + list(g.misses, 5, '回'));
+    L.push('');
+    L.push('■ 情報の更新');
+    if (d.parkHist) L.push('・公園：承認 ' + cnt(d.parkHist.approved, 'approvedAt') + '件、却下 ' + cnt(d.parkHist.rejected, 'rejectedAt') + '件');
+    if (d.teamHist) L.push('・チーム：承認 ' + cnt(d.teamHist.approved, 'when') + '件、却下 ' + cnt(d.teamHist.rejected, 'rejectedAt') + '件');
+    L.push('');
+    L.push('■ Instagram');
+    if (ig) {
+      L.push('・この期間に出した投稿 ' + fmt(ig.n) + '本（表示の合計 ' + fmt(ig.views) + '回、いいね ' + fmt(ig.likes) + '、コメント ' + fmt(ig.comments) + '）');
+      var kv = function (o) { return Object.keys(o || {}).sort(function (x, y) { return o[y] - o[x]; }).map(function (k) { return k + ' ' + o[k] + '本'; }).join('、'); };
+      if (ig.n) { L.push('・ジャンル：' + kv(ig.genre)); L.push('・型：' + kv(ig.type)); }
+      if (ig.fol) L.push('・フォロワー ' + fmt(ig.fol.a) + '人（' + jdate(ig.fol.from) + '）→ ' + fmt(ig.fol.b) + '人（' + jdate(ig.fol.to) + '）');
+      else L.push('・フォロワーの推移は 2026/12/9 から記録しています（それより前は出せません）');
+      (ig.top || []).slice(0, 5).forEach(function (q, i) {
+        L.push('・よく見られた投稿' + (i + 1) + '：' + jdate(q.date) + ' ' + q.at + '［' + q.type + '・' + q.genre + '］「' + String(q.cap || '').slice(0, 28) + '」表示 ' + (q.views == null ? '—' : fmt(q.views) + '回') + '・いいね ' + fmt(q.likes));
+      });
+      L.push('・表示・いいねは今日までの累計です（期間内だけの数ではありません）');
+    } else L.push('・投稿の一覧をまだ読めません（毎朝6時台の集計のあとに出ます）');
+    L.push('');
+    L.push('■ ホームページ');
+    if (hp) {
+      L.push('・訪問者 ' + fmt(hp.u) + '人、ページの表示 ' + fmt(hp.v) + '回（計測は 2026/12/9 に開始）');
+      if ((hp.pages || []).length) L.push('・よく見られたページ：' + list(hp.pages, 3, '回'));
+    } else L.push('・数字を読めませんでした');
+    if (fl) {
+      L.push('');
+      L.push('■ 周知からマップへ');
+      L.push('・Instagram からマップへ ' + fmt(fl.ig) + '人、ホームページからマップへ ' + fmt(fl.hp) + '人');
+      L.push('・チームを開いた ' + fmt(fl.ev.team_pin_click) + '回、チームの HP・SNS へ進んだ ' + fmt(fl.ev.external_link) + '回、体験申込 ' + fmt(fl.ev.cta_apply) + '回');
+    }
+    return L.join('\n');
+  }
+  function runPeriod(opt) {
+    var f = document.getElementById('wk-from'), t = document.getElementById('wk-to'), msg = document.getElementById('wk-pmsg'), ta = document.getElementById('wk-report'), btn = document.getElementById('wk-prun');
+    if (!f || !t || !f.value || !t.value) { msg.textContent = '開始日と終了日を入れてください。'; return; }
+    if (f.value > t.value) { msg.textContent = '開始日が終了日より後になっています。'; return; }
+    msg.textContent = 'まとめています…（30秒ほど）'; btn.disabled = true;
+    getJson(withQ(opt.teamUrl, 'action=analytics&token=' + encodeURIComponent(opt.token) + '&start=' + f.value + '&end=' + t.value)).then(function (ga) {
+      btn.disabled = false;
+      if (ga === 'token') { opt.onTokenError(); return; }
+      if (!ga || !ga.period) { msg.textContent = 'この期間の数字を読めませんでした。日付を確かめてください。'; return; }
+      ta.value = periodText(ga, lastData || {});
+      var note = (ga.period.start !== f.value || ga.period.end !== t.value) ? '（数字があるのは ' + jdate(ga.period.start) + '〜' + jdate(ga.period.end) + ' なので、その範囲でまとめました）' : '';
+      msg.textContent = jdate(ga.period.start) + '〜' + jdate(ga.period.end) + ' のまとめを出しました。' + note;
+    });
+  }
+  function bindPeriod(opt) {
+    var box = document.getElementById('wk-period');
+    if (!box) return;
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.preset) {
+        var p = presets()[b.dataset.preset];
+        document.getElementById('wk-from').value = p[0]; document.getElementById('wk-to').value = p[1];
+        runPeriod(opt);
+      } else if (b.id === 'wk-prun') runPeriod(opt);
+    });
+  }
+
   function renderReport(d, now) {
-    return sec('assignment', '月の報告文', '直近30日・理事会や定例に貼る用',
+    lastData = d;
+    return sec('assignment', '報告文', '理事会や定例に貼る用・期間を選べます',
+      '<div class="wk-period" id="wk-period">' +
+        '<div class="wk-presets"><button type="button" data-preset="lastmonth">先月</button><button type="button" data-preset="thismonth">今月</button><button type="button" data-preset="d90">90日</button><button type="button" data-preset="fy">今年度</button></div>' +
+        '<label>開始日 <input type="date" id="wk-from"></label><label>終了日 <input type="date" id="wk-to"></label>' +
+        '<button type="button" class="wk-copy" id="wk-prun">この期間でまとめる</button>' +
+      '</div><p class="ac-hint" id="wk-pmsg">いまは直近30日のまとめです。期間を選ぶと、その期間の内容に入れ替わります。</p>' +
       '<textarea class="wk-report" id="wk-report" readonly rows="14">' + esc(reportText(d, now)) + '</textarea>' +
       '<p><button type="button" class="wk-copy" data-copy="wk-report"><span class="msi">content_copy</span>コピーする</button><span class="sn-msg" id="wk-copied"></span></p>');
   }

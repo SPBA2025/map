@@ -199,6 +199,77 @@ function igSnap_(me, posts, today, d7, tz) {
   return out;
 }
 
+// 全投稿の一覧（毎朝 snsDailySnapshot が書き直す。期間を指定したまとめが読む）
+var IG_POSTS_SHEET = 'Instagram投稿一覧';
+var IG_POSTS_HEAD = ['投稿ID', '投稿日', '時刻', '型', 'ジャンル', '本文', '表示', 'いいね', 'コメント', 'URL'];
+
+// 期間を指定したまとめ（Analytics.gs の analytics_ が、期間つきで呼ばれたときに付ける）
+function snsPeriod_(start, end) {
+  var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
+  var day = function (v) { return (v instanceof Date) ? igDay_(v, tz) : String(v || '').trim(); };
+  var out = { ig: null, hp: null, flow: null };
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  // Instagram：その期間に出した投稿
+  try {
+    var sh = ss.getSheetByName(IG_POSTS_SHEET);
+    if (sh && sh.getLastRow() > 1) {
+      var rows = sh.getRange(2, 1, sh.getLastRow() - 1, IG_POSTS_HEAD.length).getValues()
+        .map(function (r) { return { date: day(r[1]), at: (r[2] instanceof Date) ? Utilities.formatDate(r[2], tz, 'HH:mm') : String(r[2] || ''), type: r[3], genre: r[4], cap: r[5], views: r[6] === '' ? null : Number(r[6]), likes: Number(r[7]) || 0, comments: Number(r[8]) || 0, url: r[9] }; })
+        .filter(function (p) { return p.date >= start && p.date <= end; });
+      var ig = { n: rows.length, views: 0, likes: 0, comments: 0, genre: {}, type: {} };
+      rows.forEach(function (p) {
+        ig.views += p.views || 0; ig.likes += p.likes; ig.comments += p.comments;
+        ig.genre[p.genre] = (ig.genre[p.genre] || 0) + 1; ig.type[p.type] = (ig.type[p.type] || 0) + 1;
+      });
+      ig.top = rows.slice().sort(function (a, b) { return (b.views || 0) - (a.views || 0); }).slice(0, 10);
+      out.ig = ig;
+    }
+    // フォロワー：毎日の記録（12/9〜）のうち、期間の最初と最後
+    var hs = ss.getSheetByName(IG_SNAP_SHEET);
+    if (hs && hs.getLastRow() > 1 && out.ig) {
+      var h = hs.getRange(2, 1, hs.getLastRow() - 1, 2).getValues().map(function (r) { return { d: day(r[0]), f: Number(r[1]) || 0 }; })
+        .filter(function (r) { return r.d >= start && r.d <= end; });
+      if (h.length >= 2) out.ig.fol = { from: h[0].d, to: h[h.length - 1].d, a: h[0].f, b: h[h.length - 1].f };
+    }
+  } catch (e) {}
+  if (typeof AnalyticsData === 'undefined') return out;
+  var props = PropertiesService.getScriptProperties();
+  var range = [{ startDate: start, endDate: end }];
+  // ホームページ
+  try {
+    var hpid = props.getProperty('HP_GA4_PROPERTY_ID');
+    if (hpid) {
+      var hprop = 'properties/' + String(hpid).replace(/^properties\//, '').trim();
+      var t = ga_run_(hprop, { dateRanges: range, metrics: [{ name: 'activeUsers' }, { name: 'screenPageViews' }] })[0] || { m: [0, 0] };
+      var pages = ga_run_(hprop, {
+        dateRanges: range, dimensions: [{ name: 'pageTitle' }], metrics: [{ name: 'screenPageViews' }],
+        orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }], limit: 5
+      }).map(function (r) { return { n: String(r.d[0] || '').replace(/\s*\|\s*埼玉県野球協議会\s*$/, '') || '(不明)', x: r.m[0] }; });
+      out.hp = { u: t.m[0], v: t.m[1], pages: pages };
+    }
+  } catch (e) {}
+  // 周知からマップへ
+  try {
+    var pid = props.getProperty('GA4_PROPERTY_ID');
+    if (pid) {
+      var prop = 'properties/' + String(pid).replace(/^properties\//, '').trim();
+      var fl = { ig: 0, hp: 0, ev: {} };
+      ga_run_(prop, { dateRanges: range, dimensions: [{ name: 'sessionSource' }], metrics: [{ name: 'activeUsers' }], limit: 250 })
+        .forEach(function (r) {
+          var s = String(r.d[0] || '').toLowerCase();
+          if (/instagram|(^|\.)ig$/.test(s)) fl.ig += r.m[0];
+          else if (/saitamabaseball\.com/.test(s) && !/^map\./.test(s)) fl.hp += r.m[0];
+        });
+      ga_run_(prop, {
+        dateRanges: range, dimensions: [{ name: 'eventName' }], metrics: [{ name: 'eventCount' }],
+        dimensionFilter: { filter: { fieldName: 'eventName', inListFilter: { values: ['team_pin_click', 'external_link', 'cta_apply'] } } }
+      }).forEach(function (r) { fl.ev[r.d[0]] = (fl.ev[r.d[0]] || 0) + r.m[0]; });
+      out.flow = fl;
+    }
+  } catch (e) {}
+  return out;
+}
+
 // 投稿した時間帯
 function igBand_(h) {
   if (h >= 5 && h <= 10) return '朝（5〜10時）';
@@ -232,23 +303,28 @@ function igAllViewsUpdate_() {
   var tok = props.getProperty('IG_STATS_TOKEN');
   if (!tok) return;
   var tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
-  var total = 0, n = 0, counted = 0, after = '', first = '';
+  var total = 0, n = 0, counted = 0, after = '', first = '', list = [];
   var an = { dow: {}, band: {}, genre: {}, type: {} };
   var add = function (grp, key, v, e) { var o = an[grp][key] || (an[grp][key] = { n: 0, v: 0, e: 0 }); o.n++; o.v += v; o.e += e; };
   for (var page = 0; page < 10; page++) {
-    var q = { fields: 'id,timestamp,caption,media_type,media_product_type,like_count,comments_count', limit: 50, access_token: tok };
+    var q = { fields: 'id,timestamp,caption,media_type,media_product_type,like_count,comments_count,permalink', limit: 50, access_token: tok };
     if (after) q.after = after;
     var r = igGet_('me/media', q);
     (r.data || []).forEach(function (m) {
       n++;
       if (!first || m.timestamp < first) first = m.timestamp;
+      var t0 = new Date(m.timestamp);
+      var row = [m.id, igDay_(t0, tz), Utilities.formatDate(t0, tz, 'HH:mm'),
+        (m.media_product_type === 'REELS') ? 'リール' : (m.media_type === 'CAROUSEL_ALBUM' ? '複数枚' : (m.media_type === 'VIDEO' ? '動画' : '画像')),
+        igGenre_(m.caption), String(m.caption || '').replace(/\s+/g, ' ').slice(0, 60), '', Number(m.like_count) || 0, Number(m.comments_count) || 0, m.permalink || ''];
+      list.push(row);
       try {
         var ins = igGet_(m.id + '/insights', { metric: 'views', access_token: tok });
         var it = (ins.data || [])[0] || {};
         var v = ((it.values || [{}])[0] || {}).value;
         if (v == null && it.total_value) v = it.total_value.value;
         if (v != null) {
-          v = Number(v) || 0; total += v; counted++;
+          v = Number(v) || 0; total += v; counted++; row[6] = v;
           var e = (Number(m.like_count) || 0) + (Number(m.comments_count) || 0);
           var t = new Date(m.timestamp);
           add('dow', String(Number(Utilities.formatDate(t, tz, 'u')) % 7), v, e);
@@ -261,6 +337,15 @@ function igAllViewsUpdate_() {
     after = r.paging && r.paging.cursors && r.paging.next ? r.paging.cursors.after : '';
     if (!after) break;
   }
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sh = ss.getSheetByName(IG_POSTS_SHEET) || ss.insertSheet(IG_POSTS_SHEET);
+    sh.clearContents();
+    sh.getRange(1, 1, 1, IG_POSTS_HEAD.length).setValues([IG_POSTS_HEAD]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.getRange(1, 1, sh.getMaxRows(), 3).setNumberFormat('@');
+    if (list.length) sh.getRange(2, 1, list.length, IG_POSTS_HEAD.length).setValues(list);
+  } catch (e) { console.warn('投稿一覧を書けませんでした: ' + e); }
   props.setProperty('IG_ALL_VIEWS', JSON.stringify({ v: total, n: n, counted: counted, d: igDay_(new Date(), tz), from: first ? igDay_(new Date(first), tz) : '', an: an }));
 }
 
