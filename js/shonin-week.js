@@ -80,13 +80,15 @@
   // ── 描画 ─────────────────────────────────────
   function render(d, now) {
     return '<div class="wk">' +
+      renderSay(d, now) +
       renderTodo(d, now) +
-      renderDone(d, now) +
+      renderNotice(d) +
       renderAccess(d.ga) +
       renderSns(d.sns) +
+      renderReport(d, now) +
+      renderDone(d, now) +
       renderMisses(d.ga) +
       renderFresh(d) +
-      renderReport(d, now) +
       '</div>';
   }
 
@@ -95,6 +97,45 @@
       (sub ? '<span class="ac-sub">' + sub + '</span>' : '') + '</h3>' + body + '</section>';
   }
   function cannot(what) { return '<p class="ac-empty">' + esc(what) + 'を読めませんでした。右上の「更新」で読み直してください。</p>'; }
+
+  // いちばん上の1行：いま何をすればいいか
+  function renderSay(d, now) {
+    if (!d.parkPending && !d.teamPending) return '';
+    var people = 0, auto = 0, oldest = 0;
+    (d.parkPending || []).forEach(function (p) {
+      people++;
+      var first = Math.min.apply(null, (p.tsList || []).map(num).filter(Boolean).concat([now]));
+      oldest = Math.max(oldest, Math.floor((now - first) / DAY));
+    });
+    (d.teamPending || []).forEach(function (p) {
+      if (String(p.submitter || '').indexOf('自動調査') >= 0) { auto++; return; }
+      people++;
+      if (num(p.ts)) oldest = Math.max(oldest, Math.floor((now - num(p.ts)) / DAY));
+    });
+    var main = people ? '人からの情報提供が ' + fmt(people) + '件、返事を待っています。' : '人からの情報提供で、待たせているものはありません。';
+    var subs = [];
+    if (people && oldest >= 1) subs.push('いちばん古いものは ' + oldest + '日前です。');
+    if (auto) subs.push('自動調査の分（' + fmt(auto) + '件）は急ぎません。');
+    return '<p class="dk-say">' + main + (subs.length ? '<small>' + subs.join('') + '</small>' : '') + '</p>';
+  }
+
+  // 気づいたこと：数字から自動で出す
+  function renderNotice(d) {
+    var rows = [], s = d.sns || {}, fl = s.flow, ig = s.ig || {}, g = (d.ga || {}).growth || {};
+    var row = function (title, body, tab, subKey, label) {
+      rows.push('<li><span><b>' + title + '</b><small>' + body + '</small></span><button type="button" class="wk-go" data-go="' + tab + '"' + (subKey ? ' data-sub="' + subKey + '"' : '') + '>' + label + '<span class="msi">chevron_right</span></button></li>');
+    };
+    var v7 = num((ig.t7 || {}).views);
+    if (fl && fl.ok && ig.ok && v7 >= 1000 && num(fl.src.ig[0]) <= 2) {
+      row('Instagram からマップへ来た人が ' + fmt(fl.src.ig[0]) + '人です。', '表示は ' + fmt(v7) + '回あります。プロフィールのリンクと、投稿でのマップ紹介を見直す余地があります。', 'sns', 'flow', '広報で見る');
+    }
+    var ms = (g.misses || [])[0];
+    if (ms && num(ms.x) >= 2) row('「' + esc(ms.n) + '」が ' + fmt(ms.x) + '回、検索で見つかりませんでした。', '載っていないチームや公園を探している人がいます。', 'access', 'search', '見られ方で見る');
+    var t = (d.ga || {}).totals || {};
+    if (num(t.u7p) >= 10 && num(t.u7) <= num(t.u7p) * 0.6) row('マップに来た人が前の7日より減っています（' + fmt(t.u7p) + '人→' + fmt(t.u7) + '人）。', 'どこから来た人が減ったかを確かめられます。', 'access', 'all', '見られ方で見る');
+    if (!rows.length) return '';
+    return sec('lightbulb', '気づいたこと', '数字から自動で出しています', '<ul class="dk-notice">' + rows.join('') + '</ul>');
+  }
 
   // 対応が必要なこと
   function renderTodo(d, now) {
@@ -145,13 +186,13 @@
     if (autoOld) {
       body += '<p class="ac-hint">チームの自動調査の分は一覧に出していません（' + WAIT_DAYS + '日以上が ' + fmt(autoOld) + '件）。チームタブでまとめて確認できます。</p>';
     }
-    return sec('task_alt', '対応が必要なこと', '', body);
+    return sec('task_alt', '承認するもの', '', body);
   }
   function todoRow(tab, icon, label, n, old, split) {
     return '<li class="wk-row"><span class="msi">' + icon + '</span><span class="wk-rt">' + label +
       (split ? '<small>' + esc(split) + '</small>' : '') + '</span>' +
       '<span class="wk-rv"><b class="num">' + fmt(n) + '</b>件' + (old ? '<em>うち' + old + '件が' + WAIT_DAYS + '日以上</em>' : '') + '</span>' +
-      '<button type="button" class="wk-go" data-go="' + tab + '">開く<span class="msi">chevron_right</span></button></li>';
+      '<button type="button" class="wk-go" data-go="' + tab + '">見る<span class="msi">chevron_right</span></button></li>';
   }
 
   // この7日にしたこと
@@ -414,7 +455,11 @@
 
   function bind(opt) {
     document.querySelectorAll('#list [data-go]').forEach(function (b) {
-      b.addEventListener('click', function () { if (opt.goTab) opt.goTab(b.getAttribute('data-go')); });
+      b.addEventListener('click', function () {
+        var sk = b.getAttribute('data-sub'), tab = b.getAttribute('data-go');
+        if (sk && window.ShoninDesk) window.ShoninDesk.open(tab, sk);
+        if (opt.goTab) opt.goTab(tab);
+      });
     });
   }
 

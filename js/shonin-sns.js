@@ -68,7 +68,12 @@
       var t = d.updated ? new Date(d.updated) : null;
       opt.setStatus('SNS・ホームページ' + (t && !isNaN(t.getTime()) ? '（集計 ' + (t.getMonth() + 1) + '/' + t.getDate() + ' ' + t.getHours() + ':' + ('0' + t.getMinutes()).slice(-2) + '）' : ''), false);
       var ic = document.querySelector('#status-bar .msi'); if (ic) ic.textContent = 'campaign';
-      list.innerHTML = '<div class="sn">' + renderFlow(d.flow, d.ig || {}, d.hp || {}) + renderIg(d.ig || {}) + (SHOW_X ? renderX(d.x || {}) : '') + renderHp(d.hp || {}) + '</div>';
+      var D = window.ShoninDesk || { sub: function () { return ''; }, grp: function (n, k, f, h) { return h; } };
+      list.innerHTML = '<div class="sn">' + renderSay(d.ig || {}) +
+        D.sub('sns', [['ig', 'Instagram'], ['hp', 'ホームページ'], ['flow', 'マップへの流れ']]) +
+        D.grp('sns', 'ig', 'ig', renderIg(d.ig || {}) + (SHOW_X ? renderX(d.x || {}) : '')) +
+        D.grp('sns', 'hp', 'ig', renderHp(d.hp || {})) +
+        D.grp('sns', 'flow', 'ig', renderFlow(d.flow, d.ig || {}, d.hp || {})) + '</div>';
       bindX(opt);
     });
   }
@@ -82,6 +87,25 @@
   }
 
   // 周知 → マップ → 行動
+  // いちばん上の1行：何が反応がいいか（本数3本以上のものだけで比べる）
+  function renderSay(ig) {
+    var an = ig.allViews && ig.allViews.an;
+    if (!an) return ig.ok ? '<p class="dk-say">フォロワーは ' + fmt(ig.followers) + '人です。<small>何が反応がいいかの分析は、毎朝6時台の集計のあとに出ます。</small></p>' : '';
+    var best = function (o, lab) {
+      var ks = Object.keys(o || {}).filter(function (k) { return o[k].n >= 3; });
+      if (ks.length < 2) return '';
+      ks.sort(function (a, b) { return o[b].v / o[b].n - o[a].v / o[a].n; });
+      return lab ? lab(ks[0]) : ks[0];
+    };
+    var g = best(an.genre), b = best(an.band), t = best(an.type);
+    var bits = [];
+    if (g) bits.push('「' + esc(g) + '」');
+    if (b) bits.push('「' + esc(b.replace(/（.*$/, '')) + '」に出したもの');
+    if (t) bits.push('「' + esc(t) + '」');
+    if (!bits.length) return '';
+    return '<p class="dk-say">よく見られているのは、' + bits.join('、') + 'です。<small>これまでの全' + fmt(ig.allViews.counted || ig.allViews.n) + '投稿を、ジャンル・時間帯・型ごとに1投稿あたりの表示で比べた結果です（下の「何が反応がいいか」）。</small></p>';
+  }
+
   function renderFlow(fl, ig, hp) {
     if (!fl || !fl.ok) return '';
     var s = fl.src || {}, e = fl.ev || {};

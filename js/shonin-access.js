@@ -137,21 +137,25 @@
     if (d.__asked && !d.period) {
       html += '<p class="ac-warn"><span class="msi">warning</span><span>事務局デスクの GAS が期間の指定にまだ対応していないため、昨日までの30日を表示しています（TeamCode.gs と Analytics.gs を最新版にして「新バージョン」でデプロイすると選べます）。</span></p>';
     }
-    html += d.period ? renderTotalsPeriod(d.totals || {}, d.period, d.minDate || MIN_DATE) : renderTotals(d.totals || {});
-    html += section('show_chart', '推移', (d.period ? P : '昨日までの30日'), renderDaily(d.daily || []));
-    html += section('conversion_path', 'チームマップの流れ', P + '・人数', renderFunnel(g.funnel));
-    html += section('travel_explore', 'どこから来たか', P + '・訪問者',
-      renderBars(g.sources || d.channels || [], '人') + renderVisitors(g.visitors));
-    html += section('description', 'よく見られたページ', P + '・表示回数',
-      renderBars(d.pages || [], '回') + renderCross(g.cross));
-    html += section('location_city', '市町村ページ', P + '・表示回数', renderArea(g.area));
-    html += section('qr_code_2', '掲載キット（チームの方へ）', P, renderKit(g.kit));
-    html += section('search_off', '検索で見つからなかったことば', P + '・回数',
-      renderNamed(g.misses, '回', 'GA4 にカスタム定義「検索語（query）」を登録した日（2026/12/8）以降の分から出ます。', 'この期間はありません。'));
-    html += section('groups', 'よく開かれたチーム', P + '・回数',
-      renderNamed(d.teams, '回', 'GA4 にカスタム定義「チーム名（team_name）」を登録した日（2026/12/8）以降の分から出ます。', 'この期間はありません。'));
-    html += section('touch_app', '使われ方', P + '・回数', renderBars(d.events || [], '回'));
-    html += section('devices', '端末', P + '・訪問者', renderBars(d.devices || [], '人'));
+    var D = window.ShoninDesk || { sub: function () { return ''; }, grp: function (n, k, f, h) { return h; } };
+    var tt = d.totals || {}, topPage = (d.pages || [])[0];
+    html += '<p class="dk-say">この' + P + 'で ' + fmt(d.period ? tt.u : tt.u30) + '人が来ました。' + (topPage ? 'いちばん見られたのは「' + esc(topPage.n) + '」です。' : '') + '</p>';
+    html += D.sub('access', [['all', '全体'], ['team', 'チーム'], ['area', '市町村'], ['search', '検索']]);
+    html += D.grp('access', 'all', 'all', (d.period ? renderTotalsPeriod(d.totals || {}, d.period, d.minDate || MIN_DATE) : renderTotals(d.totals || {})) +
+      section('show_chart', '推移', (d.period ? P : '昨日までの30日'), renderDaily(d.daily || [])) +
+      section('travel_explore', 'どこから来たか', P + '・訪問者',
+      renderBars(g.sources || d.channels || [], '人') + renderVisitors(g.visitors)) +
+      section('description', 'よく見られたページ', P + '・表示回数',
+      renderBars(d.pages || [], '回') + renderCross(g.cross)) +
+      section('touch_app', '使われ方', P + '・回数', renderBars(d.events || [], '回')) +
+      section('devices', '端末', P + '・訪問者', renderBars(d.devices || [], '人')));
+    html += D.grp('access', 'team', 'all', section('conversion_path', 'チームマップの流れ', P + '・人数', renderFunnel(g.funnel)) +
+      section('groups', 'よく開かれたチーム', P + '・回数',
+      renderNamed(d.teams, '回', 'GA4 にカスタム定義「チーム名（team_name）」を登録した日（2026/12/8）以降の分から出ます。', 'この期間はありません。')) +
+      section('qr_code_2', '掲載キット（チームの方へ）', P, renderKit(g.kit)));
+    html += D.grp('access', 'area', 'all', section('location_city', '市町村ページ', P + '・表示回数', renderArea(g.area)));
+    html += D.grp('access', 'search', 'all', section('search_off', '検索で見つからなかったことば', P + '・回数',
+      renderNamed(g.misses, '回', 'GA4 にカスタム定義「検索語（query）」を登録した日（2026/12/8）以降の分から出ます。', 'この期間はありません。')));
     html += '<p class="ac-note"><span class="msi">info</span><span>Cookie の利用に同意した人だけを数えています。実際の訪問者はこれより多くなります。数字は1時間ごとにまとめ直します。いますぐ取り直すときは右上の「更新」を押してください。計測を始めたのは 2026年5月25日で、それより前の数字はありません。</span></p>';
     return html;
   }
