@@ -284,6 +284,35 @@
   .sn-posts td a:hover{text-decoration:underline}
   .sn-date{white-space:nowrap;color:var(--ink-3)}
   .sn-chart{height:110px}
+  .fn-wrap{display:grid;grid-template-columns:1fr 1fr;gap:28px}
+  .fn h4{font-size:14px;margin:0 0 10px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+  .fn h4 small{font-size:12px;font-weight:400;color:var(--ink-3)}
+  .fn-step{position:relative;height:44px;display:flex;justify-content:center}
+  .fn-bar{height:100%;background:var(--spba-navy);opacity:.16}
+  .fn-goal .fn-bar{background:var(--spba-gold,#e3a33a);opacity:.55}
+  .fn-txt{position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) auto 3.2em;gap:10px;align-items:center;padding:0 8px;font-size:13px}
+  .fn-txt b{font-size:19px}.fn-txt b small{font-size:11px;margin-left:1px}
+  .fn-txt em{font-style:normal;font-size:12px;color:var(--ink-3);text-align:right}
+  .fn-gap{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:var(--ink-3);padding:3px 0}
+  .fn-gap .msi{font-size:15px}
+  .fn-worst{color:#b3541e;font-weight:700}.fn-worst b{font-weight:700;margin-left:6px}
+  .fn-sum{font-size:13px;margin:10px 0 0;padding-top:8px;border-top:1px solid var(--border)}
+  .fl{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) minmax(0,1fr);gap:0;align-items:stretch}
+  .fl-col{display:flex;flex-direction:column;gap:10px;justify-content:center}
+  .fl-row{display:grid;grid-template-columns:minmax(0,1fr) 84px;align-items:center}
+  .fl-box{border:1.5px solid var(--border);background:var(--surface-1);padding:8px 12px;display:flex;flex-direction:column;line-height:1.35}
+  .fl-box span{font-size:12px;color:var(--ink-3)}.fl-box b{font-size:20px}.fl-box b small{font-size:11px;margin-left:2px}
+  .fl-box i{font-style:normal;font-size:11px;color:var(--ink-3)}.fl-box i.up{color:#1a7f4b}.fl-box i.down{color:#b3541e}
+  .fl-box.dim{border-style:dashed}
+  .fl-box.map{border-color:var(--spba-navy);background:var(--spba-navy);color:#fff;height:100%;justify-content:center;text-align:center}
+  .fl-box.map span,.fl-box.map i{color:rgba(255,255,255,.8)}.fl-box.map b{font-size:30px}
+  .fl-box.act{margin-left:26px;position:relative}
+  .fl-box.act::before{content:"";position:absolute;left:-26px;top:50%;width:26px;border-top:2px solid var(--spba-navy)}
+  .fl-box.goal{border-color:var(--spba-gold,#e3a33a);border-width:2px}
+  .fl-pipe{display:flex;flex-direction:column;align-items:stretch;text-align:center;font-size:12px}
+  .fl-pipe span{display:block;background:var(--spba-navy);min-height:2px}
+  .fl-pipe em{font-style:normal;font-size:10px;color:var(--ink-3)}
+  @media (max-width:720px){.fn-wrap{grid-template-columns:1fr}.fl{grid-template-columns:1fr;gap:10px}.fl-box.act{margin-left:0}.fl-box.act::before{display:none}.fl-box.map{padding:14px}}
   .wk-period{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:0 0 8px;font-size:13px}
   .wk-period input{font:inherit;font-size:13px;padding:7px 8px;border:1.5px solid var(--border);border-radius:8px}
   .wk-presets{display:flex;gap:6px}
@@ -421,8 +450,8 @@
 
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="data/teams-index.js?v=20261209" defer></script>
-<script src="js/shonin-access.js?v=20261209f"></script>
-<script src="js/shonin-sns.js?v=20261209f"></script>
+<script src="js/shonin-access.js?v=20261210"></script>
+<script src="js/shonin-sns.js?v=20261210"></script>
 <script src="js/shonin-week.js?v=20261209f"></script>
 <script src="js/shonin.js?v=20261209f"></script>
 </body>

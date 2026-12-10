@@ -110,19 +110,36 @@
     if (!fl || !fl.ok) return '';
     var s = fl.src || {}, e = fl.ev || {};
     var g = function (a) { return a || [0, 0]; };
-    var step = function (label, cur, prev, unit, hint) {
-      return '<li><span class="sn-fl">' + label + '</span><b class="num">' + fmt(cur) + '<small>' + unit + '</small></b>' + diff(cur, prev, unit) + (hint ? '<small class="sn-fh">' + hint + '</small>' : '') + '</li>';
+    var dlt = function (a, unit) {
+      a = g(a); var d = num(a[0]) - num(a[1]);
+      if (!num(a[1]) && !num(a[0])) return '<i>前の7日 —</i>';
+      return '<i class="' + (d > 0 ? 'up' : (d < 0 ? 'down' : '')) + '">前の7日より ' + (d > 0 ? '+' : '') + fmt(d) + unit + '</i>';
     };
-    var body = '<ol class="sn-flow">' +
-      (ig.ok ? step('Instagram で見られた', (ig.t7 || {}).views, (ig.t7p || {}).views, '回', '') : '') +
-      (hp.ok ? step('ホームページに来た', (hp.totals || {}).u7, (hp.totals || {}).u7p, '人', '') : '') +
-      step('Instagram からマップへ', g(s.ig)[0], g(s.ig)[1], '人', 'プロフィールや投稿のリンクから') +
-      step('ホームページからマップへ', g(s.hp)[0], g(s.hp)[1], '人', '') +
-      step('マップでチームを開いた', g(e.team_pin_click)[0], g(e.team_pin_click)[1], '回', '') +
-      step('チームの HP・SNS へ進んだ', g(e.external_link)[0], g(e.external_link)[1], '回', '') +
-      step('体験申込ボタンを押した', g(e.cta_apply)[0], g(e.cta_apply)[1], '回', '') +
-      '</ol><p class="ac-hint">マップ全体の訪問者は ' + fmt(g(s.all)[0]) + '人（前の7日 ' + fmt(g(s.all)[1]) + '人）。Instagram のアプリ内から来た人は「直接」に数えられることがあり、実際より少なめに出ます。</p>';
-    return sec('route', '周知からマップ・入部の入口まで', '直近7日', body);
+    var box = function (cls, label, val, unit, sub) {
+      return '<div class="fl-box ' + cls + '"><span>' + label + '</span><b class="num">' + fmt(val) + '<small>' + unit + '</small></b>' + (sub || '') + '</div>';
+    };
+    var pipe = function (n, big) {
+      var w = Math.max(2, Math.min(14, Math.round(Math.sqrt(num(n)) * 2)));
+      return '<div class="fl-pipe"><b class="num">' + fmt(n) + '人</b><span style="height:' + w + 'px"></span><em>マップへ</em></div>';
+    };
+    var igV = num((ig.t7 || {}).views), igP = num((ig.t7p || {}).views);
+    var hpU = hp.ok ? num(hp.totals.u7) : 0, hpP = hp.ok ? num(hp.totals.u7p) : 0;
+    var all = g(s.all), other = Math.max(0, num(all[0]) - num(g(s.ig)[0]) - num(g(s.hp)[0]));
+    var rate = function (a, b) { return b ? (Math.round(a / b * 1000) / 10) + '%' : '—'; };
+    var body = '<div class="fl">' +
+      '<div class="fl-col fl-src">' +
+        '<div class="fl-row">' + box('src', 'Instagram で見られた', igV, '回', dlt([igV, igP], '回')) + pipe(g(s.ig)[0]) + '</div>' +
+        '<div class="fl-row">' + box('src', 'ホームページに来た', hpU, '人', dlt([hpU, hpP], '人')) + pipe(g(s.hp)[0]) + '</div>' +
+        '<div class="fl-row">' + box('src dim', '検索・直接・その他', other, '人', '<i>Google 検索、URL を直接、QR など</i>') + pipe(other) + '</div>' +
+      '</div>' +
+      '<div class="fl-col fl-map">' + box('map', 'マップに来た人', all[0], '人', dlt(s.all, '人')) + '</div>' +
+      '<div class="fl-col fl-act">' +
+        box('act', 'チームを開いた', g(e.team_pin_click)[0], '回', dlt(e.team_pin_click, '回')) +
+        box('act', 'チームの HP・SNS へ', g(e.external_link)[0], '回', dlt(e.external_link, '回')) +
+        box('act goal', '体験申込を押した', g(e.cta_apply)[0], '回', dlt(e.cta_apply, '回')) +
+      '</div></div>' +
+      '<p class="ac-hint">左が周知、まん中がマップ、右がマップの中での行動です。線の太さは人数に合わせています。Instagram の表示 ' + fmt(igV) + '回のうちマップへ来たのは ' + fmt(g(s.ig)[0]) + '人（' + rate(num(g(s.ig)[0]), igV) + '）。Instagram のアプリ内から来た人は「検索・直接・その他」に入ることがあります。</p>';
+    return sec('conversion_path', '周知からマップ・入部の入口まで', '直近7日', body);
   }
 
   // 何が反応がいいか（これまでの全投稿を、曜日・時間帯・ジャンル・型で比べる）
