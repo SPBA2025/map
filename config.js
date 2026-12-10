@@ -63,7 +63,7 @@ window.APP_CONFIG = {
   //   - SURVEY_FALLBACK_MAIL: 送信できなかったときにCSVを添付して送ってもらう宛先（空なら「メールを作成」ボタンを出さない）
   SURVEY_GAS_URL: '',
   SURVEY_YEAR: 2026,
-  SURVEY_BASE_DATE: '',
+  SURVEY_BASE_DATE: '2026年12月1日',
   SURVEY_FALLBACK_MAIL: '',
 
   // 写真アップロード（Cloudinary 無署名・無料。カード未登録のため課金なし）

@@ -22,8 +22,8 @@
 // ═══ 設定 ═══
 const SURVEY_YEAR = 2026;
 const PAGE_URL = 'https://map.saitamabaseball.com/koushin.html';
-const BASE_DATE = '';          // 例: '2026年4月1日'（空なら提出ページは「案内に記載の基準日」と表示）
-const DEADLINE = '';           // 例: '2027年1月31日（日）'（空なら表示しない）
+const BASE_DATE = '2026年12月1日';  // 例: '2026年4月1日'（空なら提出ページは「案内に記載の基準日」と表示）
+const DEADLINE = '2027年1月8日（金）';  // 例: '2027年1月31日（日）'（空なら表示しない）
 const TEAMS_WEBHOOK_URL = '';  // 提出があったらTeamsに通知（空なら通知しない）
 const REQUIRE_CONSENT = true;  // 二次利用（公表・チームマップ等）への同意を提出の必須条件にする
 
