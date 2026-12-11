@@ -141,7 +141,7 @@
     var tt = d.totals || {}, topPage = (d.pages || [])[0];
     html += '<p class="dk-say">この' + P + 'で ' + fmt(d.period ? tt.u : tt.u30) + '人が来ました。' + (topPage ? 'いちばん見られたのは「' + esc(topPage.n) + '」です。' : '') + '</p>';
     html += D.sub('access', [['all', '全体'], ['team', 'チーム'], ['area', '市町村'], ['search', '検索']]);
-    html += D.grp('access', 'all', 'all', (d.period ? renderTotalsPeriod(d.totals || {}, d.period, d.minDate || MIN_DATE) : renderTotals(d.totals || {})) +
+    html += D.grp('access', 'all', 'all', renderGoals(g) + (d.period ? renderTotalsPeriod(d.totals || {}, d.period, d.minDate || MIN_DATE) : renderTotals(d.totals || {})) +
       section('show_chart', '推移', (d.period ? P : '昨日までの30日'), renderDaily(d.daily || [])) +
       section('travel_explore', 'どこから来たか', P + '・訪問者',
       renderBars(g.sources || d.channels || [], '人') + renderVisitors(g.visitors)) +
@@ -365,6 +365,37 @@
     if (list === null || list === undefined) return empty(notYet);
     if (!list.length) return empty(none);
     return renderBars(list, unit);
+  }
+
+  // 目で見る流れ：段ごとに幅がせばまる帯。段の間に「次へ進んだ割合」、いちばん減った所に印
+  function renderGoalFunnel(title, goal, f) {
+    if (!f || !f.length) return '';
+    var first = f[0].x || 0;
+    if (!first) return '<div class="fn"><h4>' + esc(title) + '</h4><p class="ac-empty">この期間に開いた人はいません。</p></div>';
+    var worst = -1, worstRate = 2;
+    for (var i = 1; i < f.length; i++) { if (f[i - 1].x >= 5) { var r = f[i].x / f[i - 1].x; if (r < worstRate) { worstRate = r; worst = i; } } }
+    var html = '<div class="fn"><h4>' + esc(title) + '<small>ゴール：' + esc(goal) + '</small></h4>';
+    f.forEach(function (s, i) {
+      if (i) {
+        var prev = f[i - 1].x, rate = prev ? Math.round(s.x / prev * 100) : 0;
+        html += '<div class="fn-gap' + (i === worst ? ' fn-worst' : '') + '"><span class="msi">arrow_downward</span>' + (prev ? rate + '% が次へ' : '—') +
+          (i === worst ? '<b>ここでいちばん減っています（' + fmt(prev - s.x) + '人が止まる）</b>' : '') + '</div>';
+      }
+      var w = Math.max(Math.round(s.x / first * 100), 3), last = i === f.length - 1;
+      html += '<div class="fn-step' + (last ? ' fn-goal' : '') + '"><div class="fn-bar" style="width:' + w + '%"></div>' +
+        '<div class="fn-txt"><span>' + esc(s.n) + '</span><b class="num">' + fmt(s.x) + '<small>人</small></b><em>' + (i ? Math.round(s.x / first * 100) + '%' : '100%') + '</em></div></div>';
+    });
+    var end = f[f.length - 1].x;
+    html += '<p class="fn-sum">開いた人 ' + fmt(first) + '人のうち、ゴールまで進んだのは <b>' + fmt(end) + '人（' + (Math.round(end / first * 1000) / 10) + '%）</b></p></div>';
+    return html;
+  }
+  function renderGoals(g) {
+    var tf = g.funnel, pf = g.parkFunnel;
+    if (!tf && !pf) return '';
+    return section('flag', 'ゴールまで進んだ人', '人数・帯の幅は「開いた人」を100とした割合',
+      '<div class="fn-wrap">' + renderGoalFunnel('チームマップ', 'チームの HP・SNS へ進む（問い合わせの入口）', tf) +
+      renderGoalFunnel('公園マップ', '行き方を調べる（公園へ行く手前）', pf) + '</div>' +
+      '<p class="ac-hint">入部やキャッチボールそのものは画面では数えられないので、その一歩手前の行動をゴールにしています。公園マップの段は、この集計を入れた日（2026/12/10）以降に開くと出ます。</p>');
   }
 
   function renderFunnel(f) {
