@@ -1763,6 +1763,11 @@ window.initMap = function() {
       hasOther  ? `<a href="${e(t.other_url)}" target="_blank" rel="noopener" class="pu-sns-link pu-sns-other" style="display:inline-flex;align-items:center;gap:4px"><span class="msi" style="font-size:14px">link</span>Link</a>` : '',
       hasOldUrl ? `<a href="${e(t.url)}"       target="_blank" rel="noopener" class="pu-sns-link pu-sns-hp" style="display:inline-flex;align-items:center;gap:4px"><span class="msi" style="font-size:14px">public</span>HP</a>` : '',
     ].filter(Boolean).join('');
+    // いちばん目立つボタン：公式サイト → Instagram → X → その他 の順で1つだけ
+    const ctaTo = hasHp ? [t.hp, 'HP', '公式サイト'] : hasIg ? [t.ig, 'Instagram', 'Instagram'] : hasX ? [t.x_url, 'X', 'X'] : hasOther ? [t.other_url, 'Link', 'チームのページ'] : hasOldUrl ? [t.url, 'HP', '公式サイト'] : null;
+    const ctaHtml = ctaTo
+      ? `<a href="${e(ctaTo[0])}" target="_blank" rel="noopener" class="pu-cta" data-ext-link="1" data-cta-team="${e(t.name)}" title="${ctaTo[1]}"><span><b>見学・体験を問い合わせる</b><small>${ctaTo[2]}を開きます</small></span><span class="msi">arrow_forward</span></a>`
+      : (hasContact ? '' : `<div class="pu-cta-none">連絡先はまだ載っていません。<a href="javascript:void(0)" data-team-name="${e(t.name)}" data-city="${e(t.city)}" data-lat="${t.lat||''}" data-lng="${t.lng||''}" onclick="window.reportTeamInfo && window.reportTeamInfo(this.dataset.teamName, this.dataset.city, this.dataset.lat, this.dataset.lng)">ご存じの方は教えてください</a></div>`);
     return `<div class="team-popup-wrap">
       <div class="pu-header">
         <div class="pu-header-icon">${hasLogo ? `<img src="${e(_cldThumb(t.logo,96))}" alt="${e(t.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block">` : `<span class="msi" style="font-size:18px">sports_baseball</span>`}</div>
@@ -1777,6 +1782,7 @@ window.initMap = function() {
         ${t.gender==='mixed'?`<span class="pu-tag" style="background:#8844cc">混合</span>`:''}
         ${hasBall?`<span class="pu-tag" style="background:var(--ink-3)">${e(t.ball)}</span>`:''}
       </div>
+      ${ctaHtml}
       ${(hasLeague||hasPlace||hasAddr||hasDays||hasContact)?`<div class="team-popup-rows">
         ${hasLeague  ? `<div class="team-popup-row"><span>所属</span><span>${e(t.league)}</span></div>` : ''}
         ${hasPlace   ? `<div class="team-popup-row"><span>活動場所</span><span>${e(t.place)}</span></div>` : ''}
@@ -3716,8 +3722,9 @@ window.initMap = function() {
       }, 350);
       return true;
     }
-    const ce = (useWardView ? [...wardData, ...cityData.filter(x => x.city !== 'さいたま市')] : cityData)
-      .find(x => x.city === t.city);
+    // ピンのないチームは市町村の位置で開く。区の表示がオフでも さいたま市○○区 のチームを開けるよう、区→市の順で探す
+    const _pool = [...(useWardView ? [] : cityData), ...wardData, ...cityData];
+    const ce = _pool.find(x => x.city === t.city) || _pool.find(x => x.city && String(t.city || '').indexOf(x.city) === 0);
     if (ce) {
       map.setCenter({ lat: ce.lat, lng: ce.lng }); map.setZoom(13);
       setTimeout(() => {
@@ -3801,6 +3808,7 @@ window.initMap = function() {
       else if (link.classList.contains('pu-sns-ig') || link.title === 'Instagram') type = 'instagram';
       else if (link.classList.contains('pu-sns-other') || link.title === 'Link') type = 'other';
       window.Analytics.externalLink(link.href, type);
+      if (link.dataset.ctaTeam && window.Analytics.ctaApply) window.Analytics.ctaApply({ name: link.dataset.ctaTeam });
       return;
     }
     // チーム一覧パネル / 近傍パネルの項目クリック

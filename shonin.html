@@ -284,6 +284,10 @@
   .sn-posts td a:hover{text-decoration:underline}
   .sn-date{white-space:nowrap;color:var(--ink-3)}
   .sn-chart{height:110px}
+  .lk{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:12px;margin-bottom:10px}
+  .lk label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-3)}
+  .lk select,.lk input{font:inherit;font-size:14px;padding:8px 10px;border:1px solid var(--border);background:var(--surface-1);color:var(--ink);min-width:0}
+  @media (max-width:720px){.lk{grid-template-columns:1fr}}
   .fn-wrap{display:grid;grid-template-columns:1fr 1fr;gap:28px}
   .fn h4{font-size:14px;margin:0 0 10px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
   .fn h4 small{font-size:12px;font-weight:400;color:var(--ink-3)}
@@ -449,10 +453,11 @@
 <div id="lightbox"><img src="" alt="拡大写真"></div>
 
 <script src="data/saitama-muni.js?v=20260618"></script>
-<script src="data/teams-index.js?v=20261209" defer></script>
-<script src="js/shonin-access.js?v=20261210"></script>
-<script src="js/shonin-sns.js?v=20261210"></script>
-<script src="js/shonin-week.js?v=20261209f"></script>
+<script src="data/teams-index.js?v=20261211" defer></script>
+<script src="data/parks-data.js?v=20261211" defer></script>
+<script src="js/shonin-access.js?v=20261211"></script>
+<script src="js/shonin-sns.js?v=20261211"></script>
+<script src="js/shonin-week.js?v=20261211"></script>
 <script src="js/shonin.js?v=20261209f"></script>
 </body>
 </html>

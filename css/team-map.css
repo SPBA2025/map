@@ -674,3 +674,12 @@ input:focus-visible{outline-offset:0}
 
 /* チーム名は言葉のまとまりでだけ改行する（<wbr> は js/jp-phrase.js が入れる） */
 .pu-team-name,.tlp-name,.nbp-name{word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance}
+
+/* チームの主ボタン（見学・体験を問い合わせる） */
+.pu-cta{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px 14px 10px;padding:10px 14px;background:#1b2842;color:#fff;text-decoration:none;border-radius:6px}
+.pu-cta b{display:block;font-size:13px;font-weight:700;line-height:1.4}
+.pu-cta small{display:block;font-size:10.5px;opacity:.8}
+.pu-cta .msi{font-size:18px}
+.pu-cta:hover{background:#26375a}
+.pu-cta-none{margin:4px 14px 10px;padding:8px 12px;border:1px dashed var(--border);font-size:11px;color:var(--ink-3);line-height:1.6}
+.pu-cta-none a{color:var(--action)}
