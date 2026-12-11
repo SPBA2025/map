@@ -152,6 +152,7 @@
     html += D.grp('access', 'team', 'all', section('conversion_path', 'チームマップの流れ', P + '・人数', renderFunnel(g.funnel)) +
       section('groups', 'よく開かれたチーム', P + '・回数',
       renderNamed(d.teams, '回', 'GA4 にカスタム定義「チーム名（team_name）」を登録した日（2026/12/8）以降の分から出ます。', 'この期間はありません。')) +
+      section('link_off', '問い合わせ先が載っていないチーム', 'HP・SNS の登録', renderNoContact(d.teams)) +
       section('qr_code_2', '掲載キット（チームの方へ）', P, renderKit(g.kit)));
     html += D.grp('access', 'area', 'all', section('location_city', '市町村ページ', P + '・表示回数', renderArea(g.area)));
     html += D.grp('access', 'search', 'all', section('search_off', '検索で見つからなかったことば', P + '・回数',
@@ -394,8 +395,23 @@
     if (!tf && !pf) return '';
     return section('flag', 'ゴールまで進んだ人', '人数・帯の幅は「開いた人」を100とした割合',
       '<div class="fn-wrap">' + renderGoalFunnel('チームマップ', 'チームの HP・SNS へ進む（問い合わせの入口）', tf) +
-      renderGoalFunnel('公園マップ', '行き方を調べる（公園へ行く手前）', pf) + '</div>' +
+      renderGoalFunnel('公園マップ', '行き方を調べる・くわしいページへ進む（公園へ行く手前）', pf) + '</div>' +
       '<p class="ac-hint">入部やキャッチボールそのものは画面では数えられないので、その一歩手前の行動をゴールにしています。公園マップの段は、この集計を入れた日（2026/12/10）以降に開くと出ます。</p>');
+  }
+
+  // HP・SNS の登録がないチームは、見られても問い合わせまで進めない
+  function renderNoContact(teams) {
+    var idx = window.TEAM_INDEX;
+    if (!idx || !idx.length || idx[0].length < 4) return empty('チームの一覧を読み込めませんでした。');
+    var has = 0, by = {};
+    idx.forEach(function (t) { if (t[3]) has++; (by[t[0]] = by[t[0]] || []).push(t); });
+    var html = '<p class="ac-hint" style="margin-top:0">載っている ' + fmt(idx.length) + 'チームのうち、HP・SNS があるのは <b class="num">' + fmt(has) + 'チーム（' + Math.round(has / idx.length * 100) + '%）</b>。残りの ' + fmt(idx.length - has) + 'チームは、開かれても問い合わせ先へ進めません。<small>（元の一覧での数です。承認であとから足した HP・SNS は含みません）</small></p>';
+    var hit = (teams || []).filter(function (r) { var l = by[r.n]; return l && !l.some(function (t) { return t[3]; }); }).slice(0, 10);
+    if (!hit.length) return html + '<p class="ac-hint">この期間によく開かれたチームの中には、登録のないチームはありません。</p>';
+    return html + '<p class="ac-hint">よく開かれているのに登録がないチーム（上から順に埋めると効きます）</p><ol class="ac-bars">' + hit.map(function (r) {
+      var t = by[r.n][0];
+      return '<li><span class="ac-bn">' + esc(r.n) + '<small>　' + esc(t[1]) + '</small></span><span></span><span class="ac-bv num">' + fmt(r.x) + '回　<a href="team.html?team=' + encodeURIComponent(t[0]) + '&tcity=' + encodeURIComponent(t[1]) + '" target="_blank" rel="noopener">マップで見る</a></span></li>';
+    }).join('') + '</ol>';
   }
 
   function renderFunnel(f) {

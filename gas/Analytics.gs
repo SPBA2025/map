@@ -261,21 +261,20 @@ function ga_growth_(prop, range) {
     ];
   });
 
-  // 公園マップ：開いた → 公園を開いた → くわしく見た → 行き方・外のページへ（人数）
+  // 公園マップ：開いた → 公園を開いた → 行き方・外のページへ（人数）。公園を開くとくわしい画面が同時に出るので段は3つ
   g.parkFunnel = safe(function () {
     var rows = ga_run_(prop, {
       dateRanges: range, dimensions: [{ name: 'eventName' }], metrics: [{ name: 'totalUsers' }],
       dimensionFilter: { andGroup: { expressions: [
         { filter: { fieldName: 'pagePath', inListFilter: { values: ['/parks.html', '/parks'] } } },
-        { filter: { fieldName: 'eventName', inListFilter: { values: ['page_view', 'park_pin_click', 'modal_open', 'external_link'] } } }
+        { filter: { fieldName: 'eventName', inListFilter: { values: ['page_view', 'park_pin_click', 'external_link'] } } }
       ] } }
     });
     var by = {}; rows.forEach(function (r) { by[r.d[0]] = r.m[0]; });
     return [
       { n: '公園マップを開いた', x: by.page_view || 0 },
       { n: '公園を開いた', x: by.park_pin_click || 0 },
-      { n: 'くわしい情報を見た', x: by.modal_open || 0 },
-      { n: '行き方を調べた', x: by.external_link || 0 }
+      { n: '行き方・くわしいページへ進んだ', x: by.external_link || 0 }
     ];
   });
 

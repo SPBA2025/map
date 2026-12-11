@@ -402,9 +402,9 @@ if (districtCities.length) write('area/district.html', districtPage());
 
 // 掲載キット（/team-kit.html）のチーム検索用の軽い一覧: [チーム名, 市町村, カテゴリ]
 const CAT_SHORT = { elem: '小学生', jhs: '中学生', hs: '高校', univ: '大学', club: '一般', independent: '一般' };
-const idx = TEAMS.map(t => [t.name, t.city, CAT_SHORT[t.cat] || '']);
+const idx = TEAMS.map(t => [t.name, t.city, CAT_SHORT[t.cat] || '', (okUrl(t.ig) || okUrl(t.hp) || okUrl(t.x_url) || okUrl(t.other_url) || okUrl(t.url)) ? 1 : 0]);
 fs.writeFileSync(path.join(ROOT, 'data/teams-index.js'),
-  '/* 掲載キット用のチーム一覧（scripts/build-area-pages.js が自動生成・手編集しない）: [チーム名, 市町村, カテゴリ] */\n' +
+  '/* 掲載キット用のチーム一覧（scripts/build-area-pages.js が自動生成・手編集しない）: [チーム名, 市町村, カテゴリ, HP・SNSの登録あり=1] */\n' +
   'window.TEAM_INDEX = ' + JSON.stringify(idx) + ';\n');
 
 // sitemap.xml（既存の固定ページ＋市町村ページ）

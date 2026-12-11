@@ -70,10 +70,12 @@
       var ic = document.querySelector('#status-bar .msi'); if (ic) ic.textContent = 'campaign';
       var D = window.ShoninDesk || { sub: function () { return ''; }, grp: function (n, k, f, h) { return h; } };
       list.innerHTML = '<div class="sn">' + renderSay(d.ig || {}) +
-        D.sub('sns', [['ig', 'Instagram'], ['hp', 'ホームページ'], ['flow', 'マップへの流れ']]) +
+        D.sub('sns', [['ig', 'Instagram'], ['hp', 'ホームページ'], ['flow', 'マップへの流れ'], ['link', 'リンクを作る']]) +
         D.grp('sns', 'ig', 'ig', renderIg(d.ig || {}) + (SHOW_X ? renderX(d.x || {}) : '')) +
         D.grp('sns', 'hp', 'ig', renderHp(d.hp || {})) +
-        D.grp('sns', 'flow', 'ig', renderFlow(d.flow, d.ig || {}, d.hp || {})) + '</div>';
+        D.grp('sns', 'flow', 'ig', renderFlow(d.flow, d.ig || {}, d.hp || {})) +
+        D.grp('sns', 'link', 'ig', renderLinkMaker()) + '</div>';
+      fillLinkNames(); makeLink();
       bindX(opt);
     });
   }
@@ -105,6 +107,65 @@
     if (!bits.length) return '';
     return '<p class="dk-say">よく見られているのは、' + bits.join('、') + 'です。<small>これまでの全' + fmt(ig.allViews.counted || ig.allViews.n) + '投稿を、ジャンル・時間帯・型ごとに1投稿あたりの表示で比べた結果です（下の「何が反応がいいか」）。</small></p>';
   }
+
+  // 貼るリンクを作る：行き先（チーム・公園）を開いた状態にし、どこから来たかの目印を付ける
+  var LK_SRC = {
+    ig_post: ['Instagram の投稿・ストーリーズ', 'instagram', 'social'],
+    ig_prof: ['Instagram のプロフィール', 'instagram', 'profile'],
+    hp: ['協議会のホームページ', 'saitamabaseball.com', 'referral'],
+    qr: ['チラシ・ポスターの QR', 'flyer', 'qr'],
+    line: ['LINE・メール', 'line', 'message'],
+    x: ['X（旧Twitter）', 'x', 'social']
+  };
+  function renderLinkMaker() {
+    var opts = Object.keys(LK_SRC).map(function (k) { return '<option value="' + k + '">' + LK_SRC[k][0] + '</option>'; }).join('');
+    return sec('add_link', '貼るリンクを作る', 'マップの奥まで1回で届くリンク',
+      '<div class="lk"><label>行き先<select id="lk-kind"><option value="team">チーム（そのチームが開いた状態）</option><option value="park">公園（その公園が開いた状態）</option><option value="teammap">チームマップの最初の画面</option><option value="parkmap">公園マップの最初の画面</option></select></label>' +
+      '<label id="lk-name-wrap">名前（数文字入れると候補が出ます）<input id="lk-name" list="lk-names" autocomplete="off" placeholder="チーム名・公園名"><datalist id="lk-names"></datalist></label>' +
+      '<label>どこに貼るか<select id="lk-src">' + opts + '</select></label></div>' +
+      '<textarea id="lk-out" class="wk-report" rows="3" readonly></textarea>' +
+      '<p><button type="button" class="wk-copy" id="lk-copy"><span class="msi">content_copy</span>コピーする</button><span class="sn-msg" id="lk-msg"></span></p>' +
+      '<p class="ac-hint">投稿ごとに行き先を1つに絞ると、開いた時点でチームや公園の画面まで進みます。リンクには「どこに貼ったか」の目印が付くので、「マップへの流れ」でどの周知が効いたかを数えられます。Instagram の投稿本文はリンクを押せないので、ストーリーズのリンクスタンプかプロフィールに貼ってください。</p>');
+  }
+  function fillLinkNames() {
+    var k = document.getElementById('lk-kind'), dl = document.getElementById('lk-names'), w = document.getElementById('lk-name-wrap');
+    if (!k || !dl) return;
+    var need = k.value === 'team' || k.value === 'park';
+    w.style.display = need ? '' : 'none';
+    var list = [];
+    if (k.value === 'team') list = (window.TEAM_INDEX || []).map(function (t) { return t[0] + '｜' + t[1]; });
+    if (k.value === 'park') { try { list = parkData.map(function (p) { return p.name + '｜' + (p.city || ''); }); } catch (e) { list = []; } }
+    dl.innerHTML = list.map(function (v) { return '<option value="' + esc(v) + '">'; }).join('');
+  }
+  function makeLink() {
+    var k = document.getElementById('lk-kind'), out = document.getElementById('lk-out');
+    if (!k || !out) return;
+    var raw = (document.getElementById('lk-name').value || '').trim(), parts = raw.split('｜'), name = parts[0], city = parts[1] || '';
+    var src = LK_SRC[document.getElementById('lk-src').value], base = 'https://map.saitamabaseball.com/', q = [];
+    var msg = document.getElementById('lk-msg'); if (msg) msg.textContent = '';
+    if (k.value === 'team' || k.value === 'park') {
+      if (!name) { out.value = '名前を入れるとリンクが出ます。'; return; }
+      if (k.value === 'team') { base += 'team.html'; q.push('team=' + encodeURIComponent(name)); if (city) q.push('tcity=' + encodeURIComponent(city)); }
+      else { base += 'parks.html'; q.push('park=' + encodeURIComponent(name)); }
+    } else base += k.value === 'teammap' ? 'team.html' : 'parks.html';
+    var d = new Date(), ymd = '' + d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2);
+    q.push('utm_source=' + encodeURIComponent(src[1]), 'utm_medium=' + src[2], 'utm_campaign=' + ymd);
+    out.value = base + '?' + q.join('&');
+  }
+  document.addEventListener('change', function (e) {
+    if (!e.target || !e.target.id) return;
+    if (e.target.id === 'lk-kind') { document.getElementById('lk-name').value = ''; fillLinkNames(); makeLink(); }
+    if (e.target.id === 'lk-src' || e.target.id === 'lk-name') makeLink();
+  });
+  document.addEventListener('input', function (e) { if (e.target && e.target.id === 'lk-name') makeLink(); });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('#lk-copy'); if (!b) return;
+    var ta = document.getElementById('lk-out'), msg = document.getElementById('lk-msg');
+    if (!ta || ta.value.indexOf('https://') !== 0) return;
+    var done = function () { if (msg) msg.textContent = 'コピーしました'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(ta.value).then(done, function () { ta.select(); document.execCommand('copy'); done(); });
+    else { ta.select(); document.execCommand('copy'); done(); }
+  });
 
   function renderFlow(fl, ig, hp) {
     if (!fl || !fl.ok) return '';
