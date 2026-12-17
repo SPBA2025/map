@@ -37,7 +37,7 @@
   #stepper .sep{color:#c8ccd4;align-self:center}
 
   /* ── 本文 ── */
-  main{flex:1;width:100%;max-width:1000px;margin:0 auto;padding:22px 14px 110px}
+  main{flex:1;width:100%;max-width:1120px;margin:0 auto;padding:22px 14px 110px}
   .step h2{margin:0 0 6px;font-size:21px;line-height:1.4}
   .lead{font-size:15px;color:var(--ink-2);margin:0 0 16px}
   .note{border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0 0}
@@ -124,17 +124,21 @@
   @keyframes flash{0%{background:#ffe9a8}100%{}}
   .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .tools .sp{flex:1}
-  #teams-tbl input[type=text]{width:190px}
-  #teams-tbl input[type=number]{width:64px}
+  #teams-tbl td{padding:6px 5px}
+  #teams-tbl td.c-name{min-width:150px}
+  #teams-tbl input[type=text]{width:100%;min-width:140px}
+  #teams-tbl input[type=number]{width:58px}
+  #teams-tbl select[data-f=city]{max-width:150px}
+  #teams-tbl td.c-prev{white-space:normal;min-width:64px;max-width:130px}
   #teams-tbl input,#teams-tbl select{font-size:14px;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--ink)}
   #teams-tbl tr.lv-err td{background:#fff5f5}
   #teams-tbl tr.lv-err td:first-child{box-shadow:inset 4px 0 0 var(--spba-red)}
   #teams-tbl tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 var(--spba-orange)}
   #teams-tbl tr.closed td{color:#9aa0aa}
   #teams-tbl tr.closed input,#teams-tbl tr.closed select:not(.st-sel){opacity:.5}
-  #teams-tbl .st-sel{max-width:118px}
+  #teams-tbl .st-sel{max-width:112px}
   #teams-tbl input.bad,#teams-tbl select.bad{border-color:var(--spba-red);background:#fff}
-  .iss{white-space:normal;min-width:220px;font-size:13px}
+  .iss{white-space:normal;min-width:190px;font-size:13px}
   .iss div{margin:1px 0}
   .iss .err{color:#a3121f;font-weight:600}
   .iss .warn{color:#9a4a00}
@@ -179,7 +183,7 @@
 
   /* ── 下のボタン ── */
   #nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#fff;border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(0,0,0,0.06);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
-  #nav .in{max-width:1000px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  #nav .in{max-width:1120px;margin:0 auto;display:flex;align-items:center;gap:12px}
   #nav-msg{flex:1;font-size:13px;color:var(--ink-3);text-align:center}
   #nav-msg.need{color:var(--caution);font-weight:600}
   #nav-msg.ok{color:#17663a;font-weight:600}
@@ -365,6 +369,6 @@
 <script src="config.js?v=20261217"></script>
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="data/teams-data.js?v=20261111"></script>
-<script src="js/koushin.js?v=2026121703"></script>
+<script src="js/koushin.js?v=2026121704"></script>
 </body>
 </html>
