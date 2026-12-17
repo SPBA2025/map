@@ -84,6 +84,7 @@ node scripts/inspect-shape.js "<競技者人口集約のフォルダ>"
 9. 送信できなかったときの送り先を `config.js` の `SURVEY_FALLBACK_MAIL` に入れる（空なら「メールを作成」ボタンは出ず、`CONTACT_EMAIL` を案内する）
 
 `SURVEY_GAS_URL` が空のときや、URLに `?demo` を付けたときは **お試しモード**（送信しない）になる。団体への説明や事前の動作確認に使える。
+公開後もお試しモードは誰でも開けるままにする（2026年12月に決定）。送信はせず、表示される前年度のチーム一覧はチームマップで公開済みの内容のため。提出・団体名の表示は専用URLの合言葉（トークン）が合うときだけ。
 
 ```
 https://map.saitamabaseball.com/koushin.html?demo        … 団体を選んで試す
