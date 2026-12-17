@@ -36,7 +36,7 @@ const LATEST_SHEET = '最新の提出（統合）';
 const ORG_HEADERS = ['団体名', '照合キー（チームマップの所属名の一部・カンマ区切り）', 'トークン', '専用URL', '状態',
   '最終提出日時', '提出回数', 'チーム数', '男子', '女子', '合計', '最新の受付番号', 'メモ', '読み取り方の記憶（自動・編集しない）'];
 const FORMAT_COL = 14;          // 団体一覧の「読み取り方の記憶」列
-const FORMAT_ROLES = ['skip', 'team', 'city', 'addr', 'male', 'female', 'total', 'mgr', 'grade', 'gradelbl', 'gender', 'person', 'place', 'hp'];   // js/koushin.js の ROLES と合わせる
+const FORMAT_ROLES = ['skip', 'team', 'city', 'addr', 'male', 'female', 'total', 'mgr', 'grade', 'gradelbl', 'gender', 'person', 'state', 'place', 'hp'];   // js/koushin.js の ROLES と合わせる
 // 列を増やすときは末尾に足す（前年度までのシートと列の位置を合わせるため）
 const LOG_HEADERS = ['受付番号', '受付日時', '団体名', '担当者名', '連絡先メール', '事務局への連絡', 'チーム数', '男子', '女子', '合計',
   '継続', '新規', '要確認の行', '登録なし申告', '元ファイル', '読み取り形式', '構成員未登録', '解散・休止', '二次利用の同意'];
