@@ -1184,7 +1184,7 @@
   function renderTeams() {
     var mgr = hasMgr();
     var head = '<thead><tr><th>#</th><th>チーム名</th><th>市区町村</th><th>状況</th><th>男子</th><th>女子</th><th>合計</th>' +
-      (mgr ? '<th>ﾏﾈｰｼﾞｬｰ</th>' : '') + '<th>前年度</th><th>確認事項</th><th></th></tr></thead>';
+      (mgr ? '<th>ﾏﾈｰｼﾞｬｰ</th>' : '') + '<th>確認事項</th><th>前年度</th><th></th></tr></thead>';
     var body = teams.map(function (t, i) { return rowHTML(t, i, mgr); }).join('');
     $('teams-tbl').innerHTML = head + '<tbody>' + (body || '<tr><td colspan="11" class="muted">チームがありません</td></tr>') + '</tbody>';
     renderDropped();
@@ -1209,7 +1209,7 @@
       '<td class="c-st" data-label="状況">' + stSel + '</td>' +
       '<td data-label="男子">' + numIn('male') + '</td><td data-label="女子">' + numIn('female') + '</td>' +
       '<td class="tot" data-label="合計"></td>' + (mgr ? '<td data-label="マネージャー">' + numIn('mgr') + '</td>' : '') +
-      '<td class="c-prev" data-label="前年度">' + prev + '</td><td class="iss"></td>' +
+      '<td class="iss"></td><td class="c-prev" data-label="前年度">' + prev + '</td>' +
       '<td class="c-del"><button class="del" title="この行を削除" aria-label="この行を削除" data-del="1"><span class="msi">delete</span></button></td></tr>';
   }
 
