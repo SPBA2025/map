@@ -127,14 +127,26 @@
     { k: 'female', l: '女子の人数', mode: 'table' },
     { k: 'total', l: '合計人数', mode: 'table' },
     { k: 'mgr', l: 'マネージャー数', mode: 'table' },
+    { k: 'grade', l: '学年別の人数（足し合わせる）', mode: 'table' },
+    { k: 'gradelbl', l: '学年（1チーム分の表）', mode: 'table' },
     { k: 'gender', l: '性別', mode: 'roster' },
     { k: 'person', l: '個人の情報（送信しない）', mode: 'roster' },
     { k: 'place', l: '活動場所' },
     { k: 'hp', l: 'ホームページ' }
   ];
   var ROLE_LABEL = {}; ROLES.forEach(function (r) { ROLE_LABEL[r.k] = r.l; });
-  var HEAD_KW = /チーム|団体|学校|クラブ|球団|単位団|市町村|市区町村|住所|所在地|男|女|合計|計|人数|部員|選手|団員|氏名|名前|性別|学年|背番号|生年月日|フリガナ|活動場所|HP|ホームページ|マネージャ|登録/i;
+  var HEAD_KW = /チーム|団体|学校|クラブ|球団|単位団|市町村|市区町村|住所|所在地|男|女|合計|計|人数|部員|選手|団員|氏名|名前|性別|学年|背番号|生年月日|フリガナ|活動場所|HP|ホームページ|マネージャ|登録|地区|代表者|備考/i;
   var TOTAL_ROW_RE = /^(合計|総計|計|小計|総数|以下余白|男女計)$|^合計|^総計|^\(例\)|^（例）/;
+  // 学年（「4年」「3年生」「1回生」「中2」など）。大学などは学年ごとの人数で回答することがある
+  var GRADE_RE = /^(大学|大|高校|高|中学|中|小学|小)?([1-6]|[一二三四五六])(年生?|回生)$|^(小|中|高|大)[1-6]$/;
+  var isGrade = function (s) { return GRADE_RE.test(nk(s).replace(/\s/g, '').replace(/の?(人数|部員数?|選手数?|名|人)$/, '')); };
+  // 記入例の行・注記の行（「（例）」「記入例」、チーム名が「○○」入りや全体がかっこ書き）
+  var EXAMPLE_RE = /^[（(]?(記入)?例[）)]?$|^記入例/;
+  var isExampleRow = function (row, team) {
+    return row.some(function (c) { return EXAMPLE_RE.test(c); }) || /[○〇◯]{2}/.test(team) || /^[（(【［[].*[）)】］\]]$/.test(team);
+  };
+  // 説明・記入例・選択肢用など、データを入れないシートの名前
+  var AUX_SHEET_RE = /記入例|入力例|^例|見本|説明|記入方法|使い方|注意|リスト|マスタ|選択肢|設定/;
 
   function parseNum(s) {
     var t = nk(s).replace(/[,，\s]/g, '').replace(/(人|名)$/, '');
@@ -156,7 +168,10 @@
     if (/マネ[ー\-]?ジャ/.test(h)) return numeric ? 'mgr' : (mode === 'roster' ? 'person' : 'skip');
     if (/性別|^男女$/.test(h) && !numeric) return 'gender';
     if (/氏名|名前|選手名|フリガナ|ふりがな|カナ|かな|生年月日|誕生|背番号|学年|年齢|保護者|電話|携帯|TEL|メール|mail|代表者|監督|責任者|連絡先|ポジション|投打/i.test(h)) return 'person';
-    if (/チーム|団体名|学校名|クラブ名|球団名|単位団名|団名|校名|^名称$|^学校$|^団体$/.test(h) && !/コード|番号|ID|No|数$/i.test(h)) return 'team';
+    // 選手ID・登録番号・チームコードなどは数字でも人数ではない
+    if (/ID$|ＩＤ$|番号|コード|^No\.?$|^NO\.?$|^№$/i.test(h)) return 'skip';
+    if (/チーム|団体名|学校名|大学名|クラブ名|球団名|単位団名|団名|校名|^名称$|^学校$|^団体$/.test(h) &&
+      !/コード|番号|ID|No|数$|区分|種別|種類|性別|カテゴリ|形態|所在|住所|市区町村|市町村|活動/i.test(h)) return 'team';
     if (/市区町村|市町村|自治体|^市$|所在市/.test(h)) return 'city';
     if (/住所|所在地/.test(h)) return mode === 'roster' ? 'person' : 'addr';
     if (/活動場所|グラウンド|練習場|活動拠点/.test(h)) return 'place';
@@ -165,6 +180,7 @@
       if (/合計|総数|総計|計$|男女計/.test(h)) return 'total';
       if (/女/.test(h)) return 'female';
       if (/男/.test(h)) return 'male';
+      if (isGrade(h)) return 'grade';
       if (/部員|選手|人数|登録者|団員|会員|競技者|登録数/.test(h)) return 'total';
     }
     return 'skip';
@@ -190,6 +206,7 @@
   var lastLoadInfo = {};
   var uidSeq = 1;
   var fromPrev = false;    // ファイルを使わず前年度の一覧から入力している
+  var unregHint = false;   // ファイル名・シート名・タイトルに「未登録」がある（構成員未登録チームの一覧）
 
   // ═══ 団体の確認 ═══
   function init() {
@@ -345,7 +362,15 @@
   var OK_MSG = { 1: '', 2: '合っていれば「次へ」', 3: 'すべてOKです', 4: '', 5: '入力できたら「提出する」' };
   var step = 0;
   var stats = { nErr: 0, nWarn: 0 };
-  var isCount = function (r) { return r === 'male' || r === 'female' || r === 'total'; };
+  var isCount = function (r) { return r === 'male' || r === 'female' || r === 'total' || r === 'grade'; };
+  // チーム名の列が無い表を、この団体の1チーム分として足し合わせるか（大学の学年別の表など）
+  function singleTeam() {
+    return mode === 'table' && roles.indexOf('team') < 0 && roles.some(isCount) &&
+      (roles.indexOf('gradelbl') >= 0 || prevTeams.length === 1);
+  }
+  function singleName() { return prevTeams.length === 1 ? prevTeams[0].name : (org ? org.name : ''); }
+  // 人数の列が無い「構成員未登録チーム一覧」として読むか
+  function unregList() { return unregHint && mode === 'table' && roles.indexOf('team') >= 0 && !roles.some(isCount); }
   function skipped(n) { return (n === 4 && dropped.length === 0) || (n === 2 && fromPrev); }
 
   function goStep(n) {
@@ -384,8 +409,8 @@
     if (n === 1) return book ? '' : 'ファイルを入れてください';
     if (n === 2) {
       if (resumed) return teams.length ? '' : 'チームがありません';
-      if (roles.indexOf('team') < 0) return 'チーム名の列を選んでください';
-      if (mode === 'table' && !roles.some(isCount)) return '人数の列を選んでください';
+      if (roles.indexOf('team') < 0 && !singleTeam()) return 'チーム名の列を選んでください';
+      if (mode === 'table' && !roles.some(isCount) && !unregList()) return '人数の列を選んでください';
       if (!teams.length) return 'チームを読み取れませんでした';
       return '';
     }
@@ -498,12 +523,16 @@
       var t = $('paste').value;
       if (!t.trim()) { $('load-msg').innerHTML = note('err', 'error', '貼り付け欄が空です。'); return; }
       var rows = (t.indexOf('\t') < 0 && t.indexOf(',') >= 0 && window.XLSX) ? sheetRows(XLSX.read(t, { type: 'string' }).Sheets.Sheet1) : parseTSV(t);
-      setBook({ names: ['貼り付けた表'], sheets: { '貼り付けた表': rows }, fileName: '（貼り付け）' });
+      setBook({ names: ['貼り付けた表'], sheets: { '貼り付けた表': gradeText(rows) }, fileName: '（貼り付け）' });
     });
   }
 
   function readFile(f) {
     var ext = (f.name.split('.').pop() || '').toLowerCase();
+    if (ext === 'zip' || ext === 'lzh' || ext === '7z') {
+      $('load-msg').innerHTML = note('err', 'error', '圧縮ファイル（.' + esc(ext) + '）はそのまま読み込めません。展開（解凍）して、中のExcel・CSVを入れてください。パスワード付きの場合は、展開するときにパスワードを入れてください。');
+      return;
+    }
     $('load-msg').innerHTML = note('info', 'progress_activity', '「' + esc(f.name) + '」を読み込んでいます…');
     f.arrayBuffer().then(function (buf) {
       if (ext === 'csv' || ext === 'txt') {
@@ -513,17 +542,23 @@
         text = text.replace(/^﻿/, '');
         var tsv = text.indexOf('\t') >= 0 && text.split('\n')[0].indexOf(',') < 0;
         var rows = (tsv || !window.XLSX) ? parseTSV(text, tsv ? '\t' : ',') : sheetRows(XLSX.read(text, { type: 'string', raw: true }).Sheets.Sheet1);
-        return setBook({ names: [f.name], sheets: (function () { var o = {}; o[f.name] = rows; return o; })(), fileName: f.name });
+        return setBook({ names: [f.name], sheets: (function () { var o = {}; o[f.name] = gradeText(rows); return o; })(), fileName: f.name });
       }
       if (!window.XLSX) throw new Error('Excelを読み込む部品を取得できませんでした。表をコピーして貼り付ける方法をお使いください。');
-      var wb = XLSX.read(buf, { type: 'array', cellDates: true });
-      var sheets = {}, names = [];
+      var wb;
+      try { wb = XLSX.read(buf, { type: 'array', cellDates: true }); }
+      catch (e) {
+        if (/password|encrypt|ECMA-376|RC4/i.test(String(e && e.message))) throw new Error('パスワードが掛かっているため読み込めません。Excelで開いてパスワードを外して保存し直すか、表をコピーして貼り付けてください。');
+        throw new Error('このファイルは読み込めませんでした（' + (e && e.message ? e.message : e) + '）。Excelで開いて「.xlsx」で保存し直すか、表をコピーして貼り付けてください。');
+      }
+      var sheets = {}, names = [], hidden = {};
+      ((wb.Workbook || {}).Sheets || []).forEach(function (s, i) { if (s && s.Hidden) hidden[wb.SheetNames[i]] = true; });
       wb.SheetNames.forEach(function (n) {
         var rows = sheetRows(wb.Sheets[n]);
         if (rows.length) { sheets[n] = rows; names.push(n); }
       });
       if (!names.length) throw new Error('ファイルの中に表が見つかりませんでした。');
-      setBook({ names: names, sheets: sheets, fileName: f.name });
+      setBook({ names: names, sheets: sheets, hidden: hidden, fileName: f.name });
     }).catch(function (e) {
       $('load-msg').innerHTML = note('err', 'error', esc(e.message || e));
     });
@@ -567,17 +602,42 @@
     return rows.map(function (r) { return r.map(nk); }).filter(function (r) { return r.some(function (c) { return c !== ''; }); });
   }
 
+  // 「4年17名／3年34名…」のように文章で書かれた学年別の人数を、学年と人数の表にする
+  function gradeText(rows) {
+    var cells = [];
+    rows.forEach(function (r) { r.forEach(function (c) { if (c !== '') cells.push(c); }); });
+    if (!cells.length || cells.length > 12) return rows;
+    var text = cells.join(' '), out = [['学年', '人数']], m;
+    var re = /(?:^|[^\d])((?:大学|高校|中学)?[1-6](?:年生?|回生))\s*[:：]?\s*(\d+)\s*(?:名|人)/g;
+    while ((m = re.exec(text))) out.push([m[1], m[2]]);
+    return out.length >= 3 ? out : rows;
+  }
+
+  // 一番それらしいシート：見出しがあり、チーム名などの文字が入った行が多い。非表示・記入例・説明のシートは後回し
+  function sheetScore(b, n) {
+    var rows = b.sheets[n], d = detectHeader(rows);
+    var filled = rows.slice(d.idx + (d.headerless ? 0 : 1)).filter(function (r) {
+      return r.some(function (c) { return c && isNaN(parseNum(c)) && !TOTAL_ROW_RE.test(c) && !EXAMPLE_RE.test(c); }) && !isExampleRow(r, '');
+    }).length;
+    var s = (d.score >= 2 ? 1000 : 0) + filled;
+    if (!filled) s -= 3000;
+    if (b.hidden && b.hidden[n]) s -= 2000;
+    if (AUX_SHEET_RE.test(n)) s -= 500;
+    return s;
+  }
+
   function setBook(b) {
     book = b;
     resumed = false; fromPrev = false;
-    var best = b.names[0], bestScore = -1;
+    var best = b.names[0], bestScore = -Infinity;
     b.names.forEach(function (n) {
-      var d = detectHeader(b.sheets[n]);
-      var score = (d.score >= 2 ? 1000 : 0) + b.sheets[n].length;
+      var score = sheetScore(b, n);
       if (score > bestScore) { bestScore = score; best = n; }
     });
     var sel = $('sheet-sel');
-    sel.innerHTML = b.names.map(function (n) { return '<option' + (n === best ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+    sel.innerHTML = b.names.map(function (n) {
+      return '<option value="' + esc(n) + '"' + (n === best ? ' selected' : '') + '>' + esc(n) + (b.hidden && b.hidden[n] ? '（非表示のシート）' : '') + '</option>';
+    }).join('');
     sel.onchange = function () { useSheet(sel.value); };
     show($('sheet-row'), b.names.length > 1);
     $('load-msg').innerHTML = note('ok', 'check_circle', '「' + esc(b.fileName) + '」を読み込みました。');
@@ -587,18 +647,50 @@
 
   // ═══ 見出し行・列・形式の判別 ═══
   function detectHeader(rows) {
-    var best = -1, bestScore = 0;
+    var best = -1, bestScore = 0, bestRank = 0;
     for (var i = 0; i < Math.min(rows.length, 20); i++) {
+      var cells = Array.from(new Set(rows[i])).filter(function (c) { return c !== ''; });
+      // 合計の行（「計」「合計」で始まる）は見出しではない
+      if (cells.length && TOTAL_ROW_RE.test(cells[0].replace(/\s/g, ''))) continue;
       // 見出しらしいセル＝数字ではなく、短く、見出しの言葉を含む
       // 結合セルを広げた同じ文字（タイトル行など）は1つとして数える
-      var sc = Array.from(new Set(rows[i])).filter(function (c) { return c && c.length <= 24 && isNaN(parseNum(c)) && HEAD_KW.test(c); }).length;
-      if (sc > bestScore) { bestScore = sc; best = i; }
+      var sc = cells.filter(function (c) { return c.length <= 24 && isNaN(parseNum(c)) && HEAD_KW.test(c); }).length;
+      // 同じ数なら、埋まっているセルが多い行（1セルだけのタイトル行より見出し行）
+      var rank = sc * 100 + Math.min(cells.length, 99);
+      if (sc > 0 && rank > bestRank) { bestRank = rank; bestScore = sc; best = i; }
     }
     if (best < 0) {
       best = rows.findIndex(function (r) { return r.filter(function (c) { return c && isNaN(parseNum(c)); }).length >= 2; });
-      if (best < 0) best = 0;
+      if (best < 0) {
+        // 見出しが無く、1行目からデータ（「4年 | 17名」など）
+        best = 0;
+        var hl = rows.length > 0 && rows[0].some(function (c) { var x = parseNum(c); return x !== null && !isNaN(x); });
+        return { idx: 0, score: 0, headerless: hl };
+      }
     }
     return { idx: best, score: bestScore };
+  }
+
+  // 列の値が「4年」「3年」…（と合計・マネージャー）なら学年の列
+  function isGradeLabels(vals) {
+    var ne = vals.filter(function (v) { return v !== ''; });
+    var g = ne.filter(isGrade).length;
+    var other = ne.filter(function (v) { return TOTAL_ROW_RE.test(v.replace(/\s/g, '')) || /マネ|^MG$|スタッフ/i.test(v); }).length;
+    return g >= 2 && (g + other) / ne.length >= 0.6;
+  }
+
+  // チーム名の候補が複数あるとき（「所属団体名」と「チーム名」など）、値がばらけていて見出しに「チーム」がある列を選ぶ
+  function pickTeam(rs, vals) {
+    var cand = [];
+    rs.forEach(function (r, i) { if (r === 'team') cand.push(i); });
+    if (cand.length < 2) return rs;
+    var score = function (i) {
+      var v = vals[i].filter(function (x) { return x !== ''; });
+      var ratio = v.length ? new Set(v).size / v.length : 0;
+      return ratio + (/チーム/.test(headers[i]) ? 0.5 : 0) - (/所属|連盟|支部|協会/.test(headers[i]) ? 0.3 : 0);
+    };
+    var best = cand.reduce(function (a, b) { return score(b) > score(a) ? b : a; });
+    return rs.map(function (r, i) { return r === 'team' && i !== best ? 'skip' : r; });
   }
 
   function useSheet(name, noMemo) {
@@ -611,7 +703,12 @@
     var sub = grid[headerIdx + 1] || [];
     var SUB_RE = /^(男子?|女子?|男性|女性|計|合計|男女計|小計)$/;
     var subCount = sub.filter(function (c) { return SUB_RE.test(c); }).length;
-    if (subCount >= 2) {
+    unregHint = /未登録/.test(book.fileName + ' ' + name + ' ' + grid.slice(0, headerIdx).map(function (r) { return r.join(' '); }).join(' '));
+    if (d.headerless) {
+      // 見出しが無い表（1行目からデータ）
+      headers = top.map(function () { return ''; });
+      dataStart = headerIdx;
+    } else if (subCount >= 2) {
       // 2段の見出し（例：「部員数」の下に「男」「女」「計」）
       var last = '';
       headers = top.map(function (t, i) {
@@ -625,20 +722,22 @@
     }
     headers = headers.map(function (h, i) { return h || ('（' + (i + 1) + '列目）'); });
     var vals = colVals();
-    var r0 = headers.map(function (h, i) { return guessRole(h, vals[i], 'table'); });
-    var hasCount = r0.some(function (r) { return r === 'male' || r === 'female' || r === 'total'; });
+    var r0 = pickTeam(headers.map(function (h, i) { return guessRole(h, vals[i], 'table'); }), vals);
+    var hasCount = r0.some(isCount);
     var hasPerson = r0.some(function (r) { return r === 'person' || r === 'gender'; });
     var ti = r0.indexOf('team'), repeat = false;
     if (ti >= 0) {
       var v = vals[ti].filter(function (x) { return x !== ''; });
       repeat = v.length >= 4 && new Set(v).size / v.length < 0.6;
     }
-    mode = (!hasCount && (hasPerson || repeat)) ? 'roster' : 'table';
+    // 学年の列（4年・3年…）がある表は、1チーム分の学年別の表（名簿ではない）
+    var gradeRows = ti < 0 && vals.some(isGradeLabels);
+    mode = (!hasCount && (hasPerson || repeat) && !gradeRows && !(unregHint && !repeat)) ? 'roster' : 'table';
     guessAllRoles();
     memo = noMemo ? null : findFormat();
     if (memo) applyFormat(memo);
-    renderMap();
     aggregateAndBuild();
+    renderMap();
   }
 
   function colVals() {
@@ -650,10 +749,28 @@
     var vals = colVals();
     roles = headers.map(function (h, i) { return guessRole(h, vals[i], mode); });
     // チーム名は1列だけ
-    var seen = false;
-    roles = roles.map(function (r) { if (r === 'team') { if (seen) return 'skip'; seen = true; } return r; });
+    roles = pickTeam(roles, vals);
     // 市区町村の列があれば住所は使わない
     if (roles.indexOf('city') >= 0) roles = roles.map(function (r) { return r === 'addr' ? 'skip' : r; });
+    // 市区町村も住所も無ければ「地区」の列（「川越」「熊谷」など）を市区町村として読む。地区名（入間西など）はエラーで選び直してもらう
+    else if (roles.indexOf('addr') < 0) {
+      var di = headers.findIndex(function (h, i) { return roles[i] === 'skip' && /^(地区|地区名|地域)$/.test(hkey(h)); });
+      if (di >= 0) roles[di] = 'city';
+    }
+    if (mode !== 'table') return;
+    // 合計・男女の列があれば、学年別の列は使わない（二重に数えない）
+    if (roles.some(function (r) { return r === 'total' || r === 'male' || r === 'female'; })) roles = roles.map(function (r) { return r === 'grade' ? 'skip' : r; });
+    // チーム名の列が無く、値が「4年」「3年」…の列があれば、1チーム分の学年別の表（1行＝1学年）
+    if (roles.indexOf('team') < 0) {
+      var gi = vals.findIndex(function (v, i) { return roles[i] !== 'grade' && isGradeLabels(v); });
+      if (gi >= 0) {
+        roles[gi] = 'gradelbl';
+        if (!roles.some(isCount)) {
+          var ni = vals.findIndex(function (v, i) { return i !== gi && roles[i] === 'skip' && isNumericVals(v); });
+          if (ni >= 0) roles[ni] = 'total';
+        }
+      }
+    }
   }
 
   function renderMap() {
@@ -678,19 +795,27 @@
         roles[+s.dataset.col] = s.value;
         memo = null;
         if (s.value === 'team') roles = roles.map(function (r, i) { return (r === 'team' && i !== +s.dataset.col) ? 'skip' : r; });
-        renderMap();
         aggregateAndBuild();
+        renderMap();
       });
     });
     var msgs = [];
     if (memo) msgs.push(note('ok', 'history', '前回と同じ読み取り方を使いました。<a href="#" id="memo-reset">自動判定に戻す</a>'));
-    if (roles.indexOf('team') < 0) msgs.push(note('err', 'error', 'チーム名の列が見つかりません。チーム名が入っている列で「チーム名」を選んでください。'));
+    if (singleTeam()) msgs.push(note('info', 'functions', 'チーム名の列が無いため、表の行をすべて足して <b>' + esc(singleName()) + '</b> 1チーム分として数えます' +
+      (roles.indexOf('gradelbl') >= 0 ? '（合計の行は除き、マネージャーの行はマネージャー数にします）' : '') + '。'));
+    else if (roles.indexOf('team') < 0) msgs.push(note('err', 'error', 'チーム名の列が見つかりません。チーム名が入っている列で「チーム名」を選んでください。'));
     if (mode === 'roster') {
       msgs.push(note('info', 'groups', 'チームごとに人数を数えます。氏名などは ●●● で伏せ、送信しません。'));
       if (roles.indexOf('gender') < 0) msgs.push(note('warn', 'warning', '性別の列が無いため、全員を男子として数えます。'));
+      if (teams.length >= 3 && teams.every(function (t) { return t.rows === 1; })) {
+        msgs.push(note('warn', 'warning', 'どのチームも1行（1人）しかありません。選手の名簿ではなく、チームの一覧（代表者の名簿など）ではありませんか？ 選手の名簿を入れるか、人数の列がある表なら「1行に1チーム」にしてください。'));
+      }
+    } else if (unregList()) {
+      msgs.push(note('info', 'person_off', '人数の列が無い「構成員未登録」のチーム一覧として読みます。すべてのチームを「構成員未登録」にします（③で変えられます）。'));
     } else if (!roles.some(isCount)) {
       msgs.push(note('err', 'error', '人数の列が見つかりません。人数の列を選ぶか、名簿なら「1行に1人」にしてください。'));
     }
+    if (roles.indexOf('grade') >= 0) msgs.push(note('info', 'functions', '学年ごとの人数の列を足して合計にします。'));
     var multi = ['male', 'female'].filter(function (k) { return roles.filter(function (r) { return r === k; }).length > 1; });
     if (multi.length) msgs.push(note('info', 'functions', '「' + multi.map(function (k) { return ROLE_LABEL[k]; }).join('」「') + '」の列が複数あるので足し合わせます。'));
     if (roles.indexOf('city') < 0 && roles.indexOf('addr') < 0) msgs.push(note('warn', 'warning', '市区町村の列が無いため、前年度のデータから補います。'));
@@ -712,30 +837,55 @@
     var idx = function (k) { var a = []; roles.forEach(function (r, i) { if (r === k) a.push(i); }); return a; };
     var tI = roles.indexOf('team'), cI = roles.indexOf('city'), aI = roles.indexOf('addr'), gI = roles.indexOf('gender');
     var pI = roles.indexOf('place'), hI = roles.indexOf('hp');
-    var mIs = idx('male'), fIs = idx('female'), tIs = idx('total'), gmIs = idx('mgr');
-    var info = { blank: 0, totalRows: 0, rows: 0 };
-    if (tI < 0) return { groups: [], info: info };
+    var mIs = idx('male'), fIs = idx('female'), tIs = idx('total'), gmIs = idx('mgr'), grIs = idx('grade'), glI = roles.indexOf('gradelbl');
+    var info = { blank: 0, totalRows: 0, rows: 0, example: 0 };
+    var single = singleTeam(), unreg = unregList();
+    if (tI < 0 && !single) return { groups: [], info: info };
     var map = new Map(), order = [];
     var lastTeam = '', lastCity = '';
+    var preMgr = 0;   // 1チーム分の表のマネージャーの行
+    var numOf = function (row, is) {   // 数えられる値の合計（無ければ null）
+      var s = null;
+      is.forEach(function (i) { var v = parseNum(row[i]); if (v !== null && !isNaN(v)) s = (s || 0) + v; });
+      return s;
+    };
     grid.slice(dataStart).forEach(function (row) {
       var others = row.filter(function (c, i) { return i !== tI && i !== cI && c !== ''; });
-      var team = row[tI] || '';
+      var team = tI >= 0 ? (row[tI] || '') : '';
       var cityRaw = cI >= 0 ? row[cI] : (aI >= 0 ? row[aI] : '');
+      if (single) {
+        // 1チーム分の表：行の見出し（学年の列、無ければ最初の文字のセル）で合計・マネージャーの行を見分ける
+        var label = nk(glI >= 0 ? row[glI] : (row.find(function (c) { return c && isNaN(parseNum(c)); }) || '')).replace(/\s/g, '');
+        if (label === headers[glI]) return;
+        if (TOTAL_ROW_RE.test(label)) { info.totalRows++; return; }
+        var counts = mIs.concat(fIs, tIs, grIs);
+        if (numOf(row, counts) === null && !row.some(function (c, i) { return counts.indexOf(i) >= 0 && c !== ''; })) return;
+        team = singleName();
+        if (/マネ|^MG$/i.test(label)) {
+          var gm = mIs.length || fIs.length ? numOf(row, mIs.concat(fIs)) : numOf(row, tIs.concat(grIs));
+          preMgr += gm || 0;
+          return;
+        }
+      }
       if (mode === 'roster') {
         if (!team && others.length) { team = lastTeam; if (!cityRaw) cityRaw = lastCity; }
         else if (team) { if (team !== lastTeam && !cityRaw) lastCity = ''; lastTeam = team; if (cityRaw) lastCity = cityRaw; else cityRaw = lastCity; }
       }
       if (!team) { if (others.length) info.blank++; return; }
-      if (TOTAL_ROW_RE.test(nk(team).replace(/\s/g, ''))) { info.totalRows++; return; }
-      if (team === headers[tI]) return;   // 途中に繰り返された見出し行
+      if (!single) {
+        if (TOTAL_ROW_RE.test(nk(team).replace(/\s/g, ''))) { info.totalRows++; return; }
+        if (team === headers[tI]) return;   // 途中に繰り返された見出し行
+        if (isExampleRow(row, team)) { info.example++; return; }   // 記入例・注記の行
+      }
       if (mode === 'roster' && !others.length) return;
       info.rows++;
-      var key = normName(team) + '|' + nk(cityRaw);
+      var key = single ? 'single' : normName(team) + '|' + nk(cityRaw);
       var g = map.get(key);
       if (!g) {
-        g = { uid: uidSeq++, name: team, cityRaw: cityRaw, male: null, female: null, totalDecl: null, mgr: null, place: '', hp: '', rows: 0, unknown: 0, bad: [], status: 'active' };
+        g = { uid: uidSeq++, name: team, cityRaw: cityRaw, male: null, female: null, totalDecl: null, mgr: null, place: '', hp: '', rows: 0, unknown: 0, bad: [], status: unreg ? 'unreg' : 'active' };
         map.set(key, g); order.push(g);
       }
+      if (single && !g.cityRaw && cityRaw) g.cityRaw = cityRaw;
       g.rows++;
       var add = function (field, is) {
         is.forEach(function (i) {
@@ -746,7 +896,7 @@
         });
       };
       if (mode === 'table') {
-        add('male', mIs); add('female', fIs); add('totalDecl', tIs); add('mgr', gmIs);
+        add('male', mIs); add('female', fIs); add('totalDecl', tIs); add('mgr', gmIs); add('gradeSum', grIs);
       } else {
         var sx = gI >= 0 ? parseSex(row[gI]) : 'm';
         if (g.male === null) { g.male = 0; g.female = 0; }
@@ -755,6 +905,12 @@
       }
       if (pI >= 0 && !g.place && row[pI]) g.place = row[pI];
       if (hI >= 0 && !g.hp && row[hI]) g.hp = row[hI];
+    });
+    order.forEach(function (g) {
+      // 学年別の人数は、合計の列が無ければ合計として使う
+      if (g.totalDecl === null && g.gradeSum !== undefined && g.gradeSum !== null) g.totalDecl = g.gradeSum;
+      delete g.gradeSum;
+      if (single && preMgr) g.mgr = (g.mgr || 0) + preMgr;
     });
     return { groups: order, info: info };
   }
@@ -787,6 +943,20 @@
       var c = prevTeams.filter(function (q) { return !used.has(q._i) && sameTeam(q._n, n) && (!t.city || q.city === t.city); });
       if (c.length === 1) { t.prev = c[0]; used.add(c[0]._i); }
     });
+    // ③ かっこ書き（「（東都大学野球連盟）」など）と硬式・軟式を除いた名前で照合
+    var loose = function (n) { return normName(String(n).normalize('NFKC').replace(/[(【\[][^)】\]]*[)】\]]/g, '')).replace(/準?硬式|軟式/g, ''); };
+    teams.forEach(function (t) {
+      if (t.prev) return;
+      var n = loose(t.name);
+      if (n.length < 2) return;
+      var c = prevTeams.filter(function (q) { return !used.has(q._i) && sameTeam(loose(q.name), n) && (!t.city || q.city === t.city); });
+      if (c.length === 1) { t.prev = c[0]; used.add(c[0]._i); }
+    });
+    // ④ 前年度に1チームだけの団体（大学・独立リーグなど）で、照合できていないのが1つずつなら同じチーム
+    if (prevTeams.length === 1 && !used.has(prevTeams[0]._i)) {
+      var rest = teams.filter(function (t) { return !t.prev && counted(t); });
+      if (rest.length === 1) { rest[0].prev = prevTeams[0]; used.add(prevTeams[0]._i); }
+    }
     teams.forEach(function (t) {
       if (!t.city && t.prev && MUNI_SET.has(t.prev.city)) {
         t.city = t.prev.city;
@@ -932,7 +1102,8 @@
       (nClosed ? '<span class="k">解散・休止<b>' + nClosed + '</b></span>' : '') +
       '<span class="k err">要修正<b>' + nErr + '</b></span><span class="k warn">要確認<b>' + nWarn + '</b></span>' +
       (info.totalRows ? '<span class="k">合計行を除外<b>' + info.totalRows + '</b></span>' : '') +
-      (info.blank ? '<span class="k">チーム名が空の行を除外<b>' + info.blank + '</b></span>' : '');
+      (info.blank ? '<span class="k">チーム名が空の行を除外<b>' + info.blank + '</b></span>' : '') +
+      (info.example ? '<span class="k">記入例・注記の行を除外<b>' + info.example + '</b></span>' : '');
     stats = { nErr: nErr, nWarn: nWarn };
     show($('chk-warn-wrap'), nWarn > 0);
     updateNav();
@@ -1006,8 +1177,8 @@
         memo = null;
         mode = b.dataset.mode;
         guessAllRoles();
-        renderMap();
         aggregateAndBuild();
+        renderMap();
       });
     });
   }
