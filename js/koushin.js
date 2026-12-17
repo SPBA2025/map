@@ -131,6 +131,7 @@
     { k: 'gradelbl', l: '学年（1チーム分の表）', mode: 'table' },
     { k: 'gender', l: '性別', mode: 'roster' },
     { k: 'person', l: '個人の情報（送信しない）', mode: 'roster' },
+    { k: 'state', l: '在籍・活動の状況（退部などを除く）' },
     { k: 'place', l: '活動場所' },
     { k: 'hp', l: 'ホームページ' }
   ];
@@ -170,6 +171,8 @@
     if (/氏名|名前|選手名|フリガナ|ふりがな|カナ|かな|生年月日|誕生|背番号|学年|年齢|保護者|電話|携帯|TEL|メール|mail|代表者|監督|責任者|連絡先|ポジション|投打/i.test(h)) return 'person';
     // 選手ID・登録番号・チームコードなどは数字でも人数ではない
     if (/ID$|ＩＤ$|番号|コード|^No\.?$|^NO\.?$|^№$/i.test(h)) return 'skip';
+    // 在籍・活動の状況（状態・ステータス・在籍区分・退部日など）
+    if (STATE_HEAD_RE.test(h) && !/場所|人数|数$/.test(h)) return 'state';
     if (/チーム|団体名|学校名|大学名|クラブ名|球団名|単位団名|団名|校名|^名称$|^学校$|^団体$/.test(h) &&
       !/コード|番号|ID|No|数$|区分|種別|種類|性別|カテゴリ|形態|所在|住所|市区町村|市町村|活動/i.test(h)) return 'team';
     if (/市区町村|市町村|自治体|^市$|所在市/.test(h)) return 'city';
@@ -191,6 +194,49 @@
     if (/^(男|男子|男性|m|male|1|♂)$/.test(t)) return 'm';
     if (/^(女|女子|女性|f|female|2|♀)$/.test(t)) return 'f';
     return '?';
+  }
+
+  // ═══ 在籍・活動の状況 ═══
+  // 名簿：退部・休部・抹消などの人は数えない。人数表：活動していないチームは「解散・休止」、未登録は「構成員未登録」にする
+  var STATE_HEAD_RE = /状態|ステータス|status|状況|在籍|在団|登録区分|有効|休部|休団|退部|退団|退会|脱退|抹消|除籍|移籍|卒業|引退/i;
+  var LEFT_DATE_HEAD_RE = /(退部|退団|退会|脱退|抹消|除籍|移籍|卒業|引退|休部|休団)(日|年月日|年月|日付)/;
+  var STATE_UNREG_RE = /未登録|登録なし|構成員なし/;
+  var STATE_OUT_RE = /退部|退団|退会|脱退|抹消|削除|移籍|卒業|引退|除籍|無効|非活動|不活動|活動していない|活動なし|活動停止|停止|休部|休団|休会|休止|解散|^(×|✕|✖|無|なし|いいえ|否|false|no|n|0)$/i;
+  var STATE_IN_RE = /在籍|在団|活動中|^活動$|活動している|活動あり|有効|登録済|登録あり|^登録$|継続|^(○|〇|◯|有|あり|はい|true|yes|y|1)$/i;
+  // 値の読み取り：'in'（数える）・'out'（数えない）・'unreg'（未登録）・'?'（読めない＝数えて要確認）
+  function stateOf(v, header) {
+    var t = nk(v).replace(/\s/g, '');
+    if (LEFT_DATE_HEAD_RE.test(hkey(header))) {
+      // 退部日などの列：空欄なら在籍。基準日より後の日付なら、基準日の時点ではまだ在籍
+      if (!t) return 'in';
+      var d = parseDate(t), b = baseDate();
+      return d && b && d > b ? 'in' : 'out';
+    }
+    if (!t) return 'in';
+    if (STATE_UNREG_RE.test(t)) return 'unreg';
+    if (STATE_OUT_RE.test(t)) return 'out';
+    if (STATE_IN_RE.test(t)) return 'in';
+    return '?';
+  }
+  function parseDate(t) {
+    var m = t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/) || t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+    if (!m) return null;
+    var y, mo, d;
+    if (m[1].length === 4) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else { y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; mo = +m[1]; d = +m[2]; }   // Excelの既定の表示（月/日/年）
+    return new Date(y, mo - 1, d);
+  }
+  function baseDate() {
+    var s = nk((org && org.baseDate) || CFG.SURVEY_BASE_DATE || '');
+    return parseDate(s.replace(/日.*$/, ''));
+  }
+  // 値ごとに数えるかどうか（②で変えられる）。未指定なら stateOf の結果に従う
+  var stateKeep = {};
+  function stateCounts(v, header) {
+    var k = nk(v).replace(/\s/g, '');
+    if (Object.prototype.hasOwnProperty.call(stateKeep, k)) return stateKeep[k];
+    var st = stateOf(v, header);
+    return st === 'in' || st === '?';
   }
 
   // ═══ 状態 ═══
@@ -283,7 +329,7 @@
   var DRAFT_VER = 2;
   var resumed = false;  // 途中保存から再開した（元の表は手元に無い）
   var saveTimer = null;
-  var TEAM_KEYS = ['uid', 'name', 'cityRaw', 'city', 'cityNote', 'cityErr', 'male', 'female', 'totalDecl', 'mgr', 'place', 'hp', 'rows', 'unknown', 'bad', 'manual', 'status'];
+  var TEAM_KEYS = ['uid', 'name', 'cityRaw', 'city', 'cityNote', 'cityErr', 'male', 'female', 'totalDecl', 'mgr', 'place', 'hp', 'rows', 'unknown', 'bad', 'manual', 'status', 'excluded', 'stateUnknown'];
   function draftKey() { return 'koushin.draft.' + YEAR + '.' + orgKey(); }
   function saveDraft() {
     if (!org || !teams.length || step < 2 || step > 5) return;
@@ -694,6 +740,7 @@
   }
 
   function useSheet(name, noMemo) {
+    stateKeep = {};
     var rows = book.sheets[name] || [];
     var w = rows.reduce(function (m, r) { return Math.max(m, r.length); }, 0);
     grid = rows.map(function (r) { var a = r.slice(); while (a.length < w) a.push(''); return a; });
@@ -819,10 +866,46 @@
     var multi = ['male', 'female'].filter(function (k) { return roles.filter(function (r) { return r === k; }).length > 1; });
     if (multi.length) msgs.push(note('info', 'functions', '「' + multi.map(function (k) { return ROLE_LABEL[k]; }).join('」「') + '」の列が複数あるので足し合わせます。'));
     if (roles.indexOf('city') < 0 && roles.indexOf('addr') < 0) msgs.push(note('warn', 'warning', '市区町村の列が無いため、前年度のデータから補います。'));
+    var stateMsg = stateNote();
+    if (stateMsg) msgs.push(stateMsg);
     $('map-msg').innerHTML = msgs.join('');
+    $('map-msg').querySelectorAll('input[data-state]').forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        stateKeep[cb.dataset.state] = cb.checked;
+        aggregateAndBuild();
+        renderMap();
+      });
+    });
     var mr = $('memo-reset');
     if (mr) mr.addEventListener('click', function (e) { e.preventDefault(); useSheet($('sheet-sel').value, true); });
     updateNav();
+  }
+
+  // 在籍・活動の状況の列の案内（値ごとに数える／数えないを選べる）
+  function stateNote() {
+    var sI = roles.indexOf('state');
+    if (sI < 0) return '';
+    var h = headers[sI], info = lastLoadInfo || {}, states = info.states || {};
+    var who = mode === 'roster' ? '人' : 'チーム';
+    if (LEFT_DATE_HEAD_RE.test(hkey(h))) {
+      var b = nk((org && org.baseDate) || CFG.SURVEY_BASE_DATE || '基準日');
+      return note('info', 'person_remove', '「' + esc(h) + '」に ' + esc(b) + ' 以前の日付がある' + who + 'は数えません' +
+        (mode === 'roster' ? '（' + (info.excluded || 0) + '人）' : '（「解散・休止」にします）') + '。');
+    }
+    var vals = Object.keys(states).sort(function (a, b) { return states[b] - states[a]; });
+    if (vals.length > 20 || vals.some(function (v) { return v.length > 16; })) {
+      return note('warn', 'warning', '「' + esc(h) + '」の値の種類が多いため、在籍・活動の状況としては使いません。違う列なら「使わない」にしてください。');
+    }
+    var chips = vals.map(function (v) {
+      var on = stateCounts(v, h), st = stateOf(v, h);
+      return '<label style="display:inline-flex;align-items:center;gap:4px;margin:4px 10px 0 0;white-space:nowrap' + (on ? '' : ';text-decoration:line-through;opacity:.7') + '">' +
+        '<input type="checkbox" data-state="' + esc(v) + '"' + (on ? ' checked' : '') + '>' + (v ? esc(v) : '（空欄）') +
+        '<span class="muted">' + states[v] + (st === '?' && !Object.prototype.hasOwnProperty.call(stateKeep, v) ? '・要確認' : '') + '</span></label>';
+    }).join('');
+    var lead = mode === 'roster'
+      ? '「' + esc(h) + '」で、チェックを外した値の人は数えません（退部・休部などは最初から外しています）。'
+      : '「' + esc(h) + '」で、チェックを外した値のチームは「解散・休止」（未登録は「構成員未登録」）にします。';
+    return note('info', 'person_remove', lead + '<div>' + chips + '</div>');
   }
 
   // ═══ 集計 ═══
@@ -838,7 +921,8 @@
     var tI = roles.indexOf('team'), cI = roles.indexOf('city'), aI = roles.indexOf('addr'), gI = roles.indexOf('gender');
     var pI = roles.indexOf('place'), hI = roles.indexOf('hp');
     var mIs = idx('male'), fIs = idx('female'), tIs = idx('total'), gmIs = idx('mgr'), grIs = idx('grade'), glI = roles.indexOf('gradelbl');
-    var info = { blank: 0, totalRows: 0, rows: 0, example: 0 };
+    var sI = roles.indexOf('state'), sH = sI >= 0 ? headers[sI] : '';
+    var info = { blank: 0, totalRows: 0, rows: 0, example: 0, excluded: 0, states: {} };
     var single = singleTeam(), unreg = unregList();
     if (tI < 0 && !single) return { groups: [], info: info };
     var map = new Map(), order = [];
@@ -887,6 +971,22 @@
       }
       if (single && !g.cityRaw && cityRaw) g.cityRaw = cityRaw;
       g.rows++;
+      if (sI >= 0) {
+        // 在籍・活動の状況：名簿は数えない人を除き、人数表は活動していないチームの「状況」を変える
+        var sv = nk(row[sI]).replace(/\s/g, ''), st = stateOf(sv, sH), keep = stateCounts(sv, sH);
+        info.states[sv] = (info.states[sv] || 0) + 1;
+        var decided = Object.prototype.hasOwnProperty.call(stateKeep, sv);
+        if (mode === 'roster') {
+          if (!keep) {
+            g.excluded = (g.excluded || 0) + 1; info.excluded++;
+            if (g.male === null) { g.male = 0; g.female = 0; }
+            return;
+          }
+          if (st === '?' && !decided) g.stateUnknown = (g.stateUnknown || 0) + 1;
+        } else if (!keep) {
+          g.status = st === 'unreg' ? 'unreg' : 'closed';
+        } else if (st === '?' && !decided) g.stateUnknown = (g.stateUnknown || 0) + 1;
+      }
       var add = function (field, is) {
         is.forEach(function (i) {
           var v = parseNum(row[i]);
@@ -1002,6 +1102,8 @@
       if (tot > 200) add('warn', '人数が多すぎないか確認');
     }
     if (t.unknown) add('warn', '性別不明の' + t.unknown + '人を男子として数えました');
+    if (t.excluded) add('info', '退部・休部などで数えなかった ' + t.excluded + '人');
+    if (t.stateUnknown) add('warn', '在籍・活動の状況が読めない' + (mode === 'roster' ? ' ' + t.stateUnknown + '人を数えました' : '値です。登録状況を確認'));
     if (dupCount > 1) add('err', '同じチームの行が重複しています');
     if (t.rows > 1 && mode === 'table') add('info', t.rows + '行を合算');
     var others = (otherIdx.get(normName(t.name)) || []).filter(function (o) { return !t.city || o.city === t.city; });
@@ -1103,7 +1205,8 @@
       '<span class="k err">要修正<b>' + nErr + '</b></span><span class="k warn">要確認<b>' + nWarn + '</b></span>' +
       (info.totalRows ? '<span class="k">合計行を除外<b>' + info.totalRows + '</b></span>' : '') +
       (info.blank ? '<span class="k">チーム名が空の行を除外<b>' + info.blank + '</b></span>' : '') +
-      (info.example ? '<span class="k">記入例・注記の行を除外<b>' + info.example + '</b></span>' : '');
+      (info.example ? '<span class="k">記入例・注記の行を除外<b>' + info.example + '</b></span>' : '') +
+      (info.excluded ? '<span class="k">退部・休部などで除外<b>' + info.excluded + '</b>人</span>' : '');
     stats = { nErr: nErr, nWarn: nWarn };
     show($('chk-warn-wrap'), nWarn > 0);
     updateNav();
