@@ -253,6 +253,8 @@
   var uidSeq = 1;
   var fromPrev = false;    // ファイルを使わず前年度の一覧から入力している
   var unregHint = false;   // ファイル名・シート名・タイトルに「未登録」がある（構成員未登録チームの一覧）
+  var showMap = true;      // ②（読み取り方の確認）を見せるか。自動の読み取りに迷いが無ければ飛ばして③へ
+  var mapMoreOpen = false; // ②の「使わない列」を開いているか
 
   // ═══ 団体の確認 ═══
   function init() {
@@ -288,6 +290,8 @@
   function lsSet(k, v) { try { if (LS) LS.setItem(k, JSON.stringify(v)); } catch (e) { /* 容量不足などは無視 */ } }
   function lsDel(k) { try { if (LS) LS.removeItem(k); } catch (e) { /* 無視 */ } }
   function orgKey() { return org.token ? 'tok:' + org.token : 'demo:' + org.name; }
+  function repKey() { return 'koushin.rep.' + orgKey(); }
+  function rememberRep() { lsSet(repKey(), { name: nk($('rep-name').value), mail: nk($('rep-mail').value) }); }
 
   // ── 読み取り方の記憶（団体ごと。見出しの文字→列の意味） ──
   var memo = null;      // 今の表に当てはめた記憶
@@ -329,7 +333,7 @@
   var DRAFT_VER = 2;
   var resumed = false;  // 途中保存から再開した（元の表は手元に無い）
   var saveTimer = null;
-  var TEAM_KEYS = ['uid', 'name', 'cityRaw', 'city', 'cityNote', 'cityErr', 'male', 'female', 'totalDecl', 'mgr', 'place', 'hp', 'rows', 'unknown', 'bad', 'manual', 'status', 'excluded', 'stateUnknown'];
+  var TEAM_KEYS = ['uid', 'name', 'cityRaw', 'city', 'cityNote', 'cityErr', 'male', 'female', 'totalDecl', 'mgr', 'place', 'hp', 'rows', 'unknown', 'bad', 'manual', 'status', 'excluded', 'stateUnknown', 'fromDrop'];
   function draftKey() { return 'koushin.draft.' + YEAR + '.' + orgKey(); }
   function saveDraft() {
     if (!org || !teams.length || step < 2 || step > 5) return;
@@ -339,7 +343,7 @@
         v: DRAFT_VER, at: Date.now(), step: step, fileName: book ? book.fileName : '', mode: mode, info: lastLoadInfo, fromPrev: fromPrev,
         teams: teams.map(function (t) { var o = {}; TEAM_KEYS.forEach(function (k) { o[k] = t[k]; }); o.prevI = t.prev ? t.prev._i : null; return o; }),
         dropped: dropped.map(function (p) { return p._i; }),
-        chkWarn: $('chk-warn').checked, chkDrop: $('chk-drop').checked, consent: $('chk-consent').checked,
+        chkWarn: $('chk-warn').checked, consent: $('chk-consent').checked,
         rep: { name: $('rep-name').value, mail: $('rep-mail').value, note: $('rep-note').value }
       });
     }, 300);
@@ -376,7 +380,7 @@
     grid = []; headers = []; roles = []; memo = null;
     resumed = true;
     fromPrev = !!d.fromPrev;
-    $('chk-warn').checked = !!d.chkWarn; $('chk-drop').checked = !!d.chkDrop; $('chk-consent').checked = !!d.consent;
+    $('chk-warn').checked = !!d.chkWarn; $('chk-consent').checked = !!d.consent;
     if (d.rep) { $('rep-name').value = d.rep.name || ''; $('rep-mail').value = d.rep.mail || ''; $('rep-note').value = d.rep.note || ''; }
     $('draft-box').innerHTML = '';
     $('load-msg').innerHTML = note('ok', 'check_circle', '途中保存した内容から再開しました。');
@@ -405,7 +409,7 @@
 
   // ═══ ステップ（1画面ずつ進む） ═══
   var STEPS = [null, '読み込み', '読み取り確認', 'チーム確認', '前年度との差', '提出'];
-  var OK_MSG = { 1: '', 2: '合っていれば「次へ」', 3: 'すべてOKです', 4: '', 5: '入力できたら「提出する」' };
+  var OK_MSG = { 1: '', 2: '合っていれば「次へ」', 3: 'すべてOKです', 4: 'すべて選びました', 5: '入力できたら「提出する」' };
   var step = 0;
   var stats = { nErr: 0, nWarn: 0 };
   var isCount = function (r) { return r === 'male' || r === 'female' || r === 'total' || r === 'grade'; };
@@ -417,7 +421,26 @@
   function singleName() { return prevTeams.length === 1 ? prevTeams[0].name : (org ? org.name : ''); }
   // 人数の列が無い「構成員未登録チーム一覧」として読むか
   function unregList() { return unregHint && mode === 'table' && roles.indexOf('team') >= 0 && !roles.some(isCount); }
-  function skipped(n) { return (n === 4 && dropped.length === 0) || (n === 2 && fromPrev); }
+  // ②を開けるか（ファイルや貼り付けた表を読んでいる）
+  function canMap() { return !fromPrev && !resumed && headers.length > 0; }
+  function skipped(n) {
+    if (n === 4) return dropped.length === 0 && !teams.some(function (t) { return t.fromDrop; });
+    if (n === 2) return fromPrev || resumed || !showMap;
+    return false;
+  }
+  // 自動の読み取りに迷いがあるか（あれば②を見せる）
+  function mapDoubt(nDataSheets) {
+    if (needFor(2)) return true;
+    if (nDataSheets > 1) return true;   // データの入ったシートが複数ある
+    if (mode === 'roster' && (roles.indexOf('gender') < 0 || (teams.length >= 3 && teams.every(function (t) { return t.rows === 1; })))) return true;
+    var sI = roles.indexOf('state');
+    if (sI >= 0 && !LEFT_DATE_HEAD_RE.test(hkey(headers[sI]))) {
+      var st = (lastLoadInfo || {}).states || {}, vs = Object.keys(st);
+      if (vs.length > 20 || vs.some(function (v) { return v.length > 16 || stateOf(v, headers[sI]) === '?'; })) return true;
+    }
+    return false;
+  }
+  function openMap() { if (!canMap()) return; showMap = true; goStep(2); }
 
   function goStep(n) {
     if (skipped(n)) n = step > n ? n - 1 : n + 1;
@@ -433,6 +456,7 @@
         $('map-msg').innerHTML = '';
       }
     }
+    if (n === 3) renderReadLine();
     if (n === 4) renderDropped();
     if (n === 5) renderRecap();
     renderStepper();
@@ -443,10 +467,11 @@
 
   function renderStepper() {
     $('stepper').innerHTML = [1, 2, 3, 4, 5].map(function (i) {
+      var auto = i === 2 && skipped(2) && canMap();   // 自動で読み取れたので飛ばした（押せば開ける）
       var cls = i === step ? 'cur' : (i < step ? 'done' : '');
-      if (i < step && skipped(i)) cls += ' skip';
-      return '<button class="st ' + cls + '" data-go="' + i + '"' + (i < step ? '' : ' tabindex="-1"') + '><span class="n">' +
-        (i < step && !skipped(i) ? '✓' : i) + '</span><span class="lb">' + STEPS[i] + '</span></button>';
+      if (i < step && skipped(i) && !auto) cls += ' skip';
+      return '<button class="st ' + cls + '" data-go="' + i + '"' + (i < step ? '' : ' tabindex="-1"') + (auto && i < step ? ' title="自動で読み取りました。押すと確認・修正できます"' : '') + '><span class="n">' +
+        (i < step && (!skipped(i) || auto) ? '✓' : i) + '</span><span class="lb">' + STEPS[i] + '</span></button>';
     }).join('<span class="sep">›</span>');
   }
 
@@ -467,7 +492,11 @@
       if (!teams.some(counted)) return '登録のあるチームがありません';
       return '';
     }
-    if (n === 4) return (dropped.length && !$('chk-drop').checked) ? '下の「確認しました」にチェックしてください' : '';
+    if (n === 4) {
+      if (dropped.length) return 'あと ' + dropped.length + ' チーム、今年度の状況を選んでください';
+      if (stats.nErr) return '③のチーム一覧に直す行が ' + stats.nErr + ' 件あります（「戻る」で直してください）';
+      return '';
+    }
     if (n === 5) {
       if (!nk($('rep-name').value)) return 'ご担当者名を入れてください';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nk($('rep-mail').value))) return '連絡先メールを入れてください';
@@ -553,6 +582,12 @@
     $('consent-req').textContent = needConsent() ? '必須' : '任意';
     if (!step) goStep(1);
     showDraftOffer();
+    // 前回のご担当者名・メール（このブラウザに記憶）
+    var rp = lsGet(repKey());
+    if (rp) {
+      if (!$('rep-name').value) $('rep-name').value = rp.name || '';
+      if (!$('rep-mail').value) $('rep-mail').value = rp.mail || '';
+    }
     if (teams.length && !resumed) buildTeams();
   }
 
@@ -675,9 +710,10 @@
   function setBook(b) {
     book = b;
     resumed = false; fromPrev = false;
-    var best = b.names[0], bestScore = -Infinity;
+    var best = b.names[0], bestScore = -Infinity, nData = 0;
     b.names.forEach(function (n) {
       var score = sheetScore(b, n);
+      if (score >= 1000) nData++;
       if (score > bestScore) { bestScore = score; best = n; }
     });
     var sel = $('sheet-sel');
@@ -688,6 +724,7 @@
     show($('sheet-row'), b.names.length > 1);
     $('load-msg').innerHTML = note('ok', 'check_circle', '「' + esc(b.fileName) + '」を読み込みました。');
     useSheet(best);
+    showMap = mapDoubt(nData);
     goStep(2);
   }
 
@@ -824,28 +861,25 @@
     $('map-lead').innerHTML = '「' + esc(book.fileName) + '」の ' + (headerIdx + 1) + ' 行目を見出しとして読みました（データ ' + Math.max(0, grid.length - dataStart) + ' 行' +
       (headerIdx > 0 ? '・上の ' + headerIdx + ' 行はタイトルとして飛ばしました' : '') + '）。';
     document.querySelectorAll('.mode button').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === mode); });
-    var samples = grid.slice(dataStart, dataStart + 4);
-    var html = '<thead><tr>' + headers.map(function (h) { return '<th class="h-head">' + esc(h) + '</th>'; }).join('') + '</tr><tr>' +
-      headers.map(function (_, i) {
-        return '<th><select data-col="' + i + '">' + ROLES.filter(function (r) { return !r.mode || r.mode === mode || r.k === roles[i]; })
-          .map(function (r) { return '<option value="' + r.k + '"' + (r.k === roles[i] ? ' selected' : '') + '>' + r.l + '</option>'; }).join('') + '</select></th>';
-      }).join('') + '</tr></thead><tbody>' +
-      samples.map(function (r) {
-        return '<tr>' + headers.map(function (_, i) {
-          var person = roles[i] === 'person';
-          return '<td class="samp' + (person ? ' role-person' : roles[i] === 'skip' ? ' role-skip' : '') + '">' + (person && r[i] ? '●●●' : esc(r[i])) + '</td>';
-        }).join('') + '</tr>';
-      }).join('') + '</tbody>';
-    $('map-tbl').innerHTML = html;
-    $('map-tbl').querySelectorAll('select').forEach(function (s) {
-      s.addEventListener('change', function () {
-        roles[+s.dataset.col] = s.value;
-        memo = null;
-        if (s.value === 'team') roles = roles.map(function (r, i) { return (r === 'team' && i !== +s.dataset.col) ? 'skip' : r; });
-        aggregateAndBuild();
-        renderMap();
-      });
-    });
+    var body = grid.slice(dataStart, dataStart + 60);
+    var item = function (i) {
+      var r = roles[i], used = r !== 'skip' && r !== 'person', ex = [];
+      for (var j = 0; j < body.length && ex.length < 3; j++) { var v = body[j][i]; if (v && ex.indexOf(v) < 0) ex.push(v); }
+      var exTxt = !ex.length ? '<span class="muted">（空欄）</span>'
+        : r === 'person' ? '●●● <span class="muted">（伏せています・送信しません）</span>'
+        : ex.map(esc).join('<span class="muted">　</span>');
+      var opts = ROLES.filter(function (x) { return !x.mode || x.mode === mode || x.k === r; })
+        .map(function (x) { return '<option value="' + x.k + '"' + (x.k === r ? ' selected' : '') + '>' + x.l + '</option>'; }).join('');
+      return '<div class="mcol ' + (used ? 'used' : 'off') + '"><div class="mh"><span class="cl">' + (i + 1) + '列目</span>' + esc(headers[i]) + '</div>' +
+        '<select data-col="' + i + '" aria-label="' + esc(headers[i]) + 'の意味">' + opts + '</select>' +
+        '<div class="mv"><span class="lb muted">例</span>' + exTxt + '</div></div>';
+    };
+    var on = [], off = [];
+    headers.forEach(function (_, i) { (roles[i] !== 'skip' && roles[i] !== 'person' ? on : off).push(item(i)); });
+    $('map-list').innerHTML = (on.length ? on.join('') : '<div class="mcol"><span class="muted">使う列がまだありません。下の「使わない列」から選んでください。</span></div>') +
+      (off.length ? '<details id="map-more"' + (mapMoreOpen || !on.length ? ' open' : '') + '><summary>使わない列・個人の情報の列（' + off.length + '列）' + (mode === 'roster' ? '' : 'を見る') + '</summary>' + off.join('') + '</details>' : '');
+    var more = $('map-more');
+    if (more) more.addEventListener('toggle', function () { mapMoreOpen = more.open; });
     var msgs = [];
     if (memo) msgs.push(note('ok', 'history', '前回と同じ読み取り方を使いました。<a href="#" id="memo-reset">自動判定に戻す</a>'));
     if (singleTeam()) msgs.push(note('info', 'functions', 'チーム名の列が無いため、表の行をすべて足して <b>' + esc(singleName()) + '</b> 1チーム分として数えます' +
@@ -879,6 +913,19 @@
     var mr = $('memo-reset');
     if (mr) mr.addEventListener('click', function (e) { e.preventDefault(); useSheet($('sheet-sel').value, true); });
     updateNav();
+  }
+
+  // ③の上の「どう読んだか」の1行（②を飛ばしたときも、ここから②を開ける）
+  function renderReadLine() {
+    var el = $('read-line');
+    if (fromPrev) { el.innerHTML = '<span class="msi">history</span><span class="tx">前年度の一覧から入力しています。人数を入れてください（薄い数字は前年度の人数です）。</span>'; return; }
+    if (resumed) { el.innerHTML = '<span class="msi">restore</span><span class="tx">途中保存した内容から再開しています' + (book && book.fileName ? '（' + esc(book.fileName) + '）' : '') + '。</span>'; return; }
+    if (!book || !headers.length) { el.innerHTML = ''; return; }
+    var info = lastLoadInfo || {}, sheet = $('sheet-sel').value;
+    var kind = mode === 'roster' ? '選手の名簿（1行に1人）' : singleTeam() ? '1チーム分の表' : unregList() ? '構成員未登録のチーム一覧' : '人数表（1行に1チーム）';
+    el.innerHTML = '<span class="msi">description</span><span class="tx">「' + esc(book.fileName) + '」' + (book.names.length > 1 ? 'のシート「' + esc(sheet) + '」' : '') +
+      'を <b>' + kind + '</b> として読みました（' + (info.rows || 0) + '行 → ' + teams.length + 'チーム' + (memo ? '・前回と同じ読み取り方' : '') + '）</span>' +
+      '<button class="btn sm" id="btn-remap"><span class="msi">tune</span>読み取り方を確認・直す</button>';
   }
 
   // 在籍・活動の状況の列の案内（値ごとに数える／数えないを選べる）
@@ -1156,22 +1203,48 @@
     var prev = t.prev
       ? '<span class="tag cont">継続</span> ' + (normName(t.prev.name) !== normName(t.name) ? '<span class="raw">' + esc(t.prev.name) + '</span> ' : '') + t.prev.total + '人'
       : '<span class="tag new">新規</span>';
-    return '<tr data-uid="' + t.uid + '"><td class="muted">' + (i + 1) + '</td>' +
-      '<td><input type="text" data-f="name" value="' + esc(t.name) + '"></td>' +
-      '<td><select data-f="city">' + cityOptions(t.city) + '</select>' + raw + '</td>' +
-      '<td>' + stSel + '</td>' +
-      '<td>' + numIn('male') + '</td><td>' + numIn('female') + '</td>' +
-      '<td class="tot"></td>' + (mgr ? '<td>' + numIn('mgr') + '</td>' : '') +
-      '<td>' + prev + '</td><td class="iss"></td>' +
-      '<td><button class="del" title="この行を削除" data-del="1"><span class="msi">delete</span></button></td></tr>';
+    return '<tr data-uid="' + t.uid + '"><td class="muted c-no">' + (i + 1) + '</td>' +
+      '<td class="c-name" data-label="チーム名"><input type="text" data-f="name" value="' + esc(t.name) + '" aria-label="チーム名"></td>' +
+      '<td class="c-city" data-label="市区町村"><select data-f="city" aria-label="市区町村">' + cityOptions(t.city) + '</select>' + raw + '</td>' +
+      '<td class="c-st" data-label="状況">' + stSel + '</td>' +
+      '<td data-label="男子">' + numIn('male') + '</td><td data-label="女子">' + numIn('female') + '</td>' +
+      '<td class="tot" data-label="合計"></td>' + (mgr ? '<td data-label="マネージャー">' + numIn('mgr') + '</td>' : '') +
+      '<td class="c-prev" data-label="前年度">' + prev + '</td><td class="iss"></td>' +
+      '<td class="c-del"><button class="del" title="この行を削除" aria-label="この行を削除" data-del="1"><span class="msi">delete</span></button></td></tr>';
   }
 
+  function dropRes(t) { return t.status === 'closed' ? '解散・休止' : t.status === 'unreg' ? '構成員未登録' : '今年も活動（③で人数を入力）'; }
   function renderDropped() {
-    $('drop-n').textContent = dropped.length;
-    $('drop-list').innerHTML = dropped.map(function (p, i) {
-      return '<li><button class="btn sm" data-adddrop="' + i + '"><span class="msi">add</span>追加</button>' +
-        '<span class="nm">' + esc(p.name) + '</span><span class="muted">' + esc(p.city) + '・前年度 ' + p.total + '人</span></li>';
+    var decided = teams.filter(function (t) { return t.fromDrop; });
+    $('drop-title').textContent = dropped.length
+      ? '前年度にあったチームが ' + dropped.length + ' 件、今回の表にありません'
+      : '前年度のチーム ' + decided.length + ' 件の状況を選びました';
+    var todo = dropped.map(function (p, i) {
+      return '<li><div class="who"><span class="nm">' + esc(p.name) + '</span><span class="muted">' + esc(p.city) + '・前年度 ' + p.total + '人</span></div>' +
+        '<div class="ch"><button class="btn sm" data-drop="active" data-i="' + i + '"><span class="msi">add</span>今年も活動</button>' +
+        '<button class="btn sm" data-drop="unreg" data-i="' + i + '">構成員未登録</button>' +
+        '<button class="btn sm" data-drop="closed" data-i="' + i + '">解散・休止</button></div></li>';
     }).join('');
+    $('drop-todo').innerHTML = dropped.length
+      ? (dropped.length > 1 ? '<div class="row" style="margin:0 0 10px"><button class="btn" data-drop-all><span class="msi">done_all</span>残りの ' + dropped.length + ' 件をまとめて「解散・休止」にする</button></div>' : '') +
+        '<div class="box" style="padding:2px 12px"><ul class="drop-list">' + todo + '</ul></div>'
+      : (decided.length ? note('ok', 'check_circle', 'すべてのチームの状況を選びました。「次へ」で進んでください。') : '');
+    $('drop-done').innerHTML = decided.length
+      ? '<div class="drop-h">選んだチーム（' + decided.length + '件）</div><div class="box" style="padding:2px 12px"><ul class="drop-list">' + decided.map(function (t) {
+        return '<li class="decided"><div class="who"><span class="nm">' + esc(t.prev ? t.prev.name : t.name) + '</span><span class="muted">' + esc(t.prev ? t.prev.city : t.city) + '</span></div>' +
+          '<span class="res">' + dropRes(t) + '</span><button class="btn sm" data-undrop="' + t.uid + '"><span class="msi">undo</span>取り消す</button></li>';
+      }).join('') + '</ul></div>'
+      : '';
+  }
+  // 前年度のチームを、選んだ状況で今年度の一覧に入れる
+  function takeDropped(i, status) {
+    var p = dropped.splice(i, 1)[0];
+    if (!p) return null;
+    var r = resolveCity(p.city);
+    var t = { uid: uidSeq++, name: p.name, cityRaw: p.city, city: r.city, cityNote: '', cityErr: r.err || '', male: null, female: null, totalDecl: null, mgr: null,
+      place: '', hp: '', rows: 1, unknown: 0, bad: [], prev: p, manual: true, status: status, fromDrop: true };
+    teams.push(t);
+    return t;
   }
 
   function refreshAll() {
@@ -1196,17 +1269,28 @@
       tr.querySelector('[data-f="name"]').classList.toggle('bad', !nk(t.name));
       tr.querySelector('.iss').innerHTML = is.map(function (x) { return '<div class="' + x.lv + '">' + esc(x.msg) + '</div>'; }).join('');
     });
-    var info = lastLoadInfo || {};
-    $('sum').innerHTML =
-      '<span class="k">チーム<b>' + (teams.length - nClosed) + '</b></span>' +
-      '<span class="k">男子<b>' + sm + '</b></span><span class="k">女子<b>' + sf + '</b></span><span class="k">合計<b>' + st + '</b>人</span>' +
-      '<span class="k">継続<b>' + nCont + '</b></span><span class="k">新規<b>' + (teams.length - nClosed - nCont) + '</b></span>' +
-      (nClosed ? '<span class="k">解散・休止<b>' + nClosed + '</b></span>' : '') +
-      '<span class="k err">要修正<b>' + nErr + '</b></span><span class="k warn">要確認<b>' + nWarn + '</b></span>' +
-      (info.totalRows ? '<span class="k">合計行を除外<b>' + info.totalRows + '</b></span>' : '') +
-      (info.blank ? '<span class="k">チーム名が空の行を除外<b>' + info.blank + '</b></span>' : '') +
-      (info.example ? '<span class="k">記入例・注記の行を除外<b>' + info.example + '</b></span>' : '') +
-      (info.excluded ? '<span class="k">退部・休部などで除外<b>' + info.excluded + '</b>人</span>' : '');
+    var info = lastLoadInfo || {}, nLive = teams.length - nClosed;
+    var kp = function (lb, val, unit, sub, cls) {
+      return '<div class="kp ' + (cls || '') + '"><span class="lb">' + lb + '</span><b>' + val + (unit ? '<small>' + unit + '</small>' : '') + '</b><span class="sub">' + sub + '</span></div>';
+    };
+    var banner = function (lv, icon, head, body, jump) {
+      return '<div class="banner ' + lv + '" role="status"><span class="msi">' + icon + '</span><div class="tx"><b>' + head + '</b>' + body + '</div>' +
+        (jump ? '<button class="btn" data-jump="' + lv + '"><span class="msi">arrow_downward</span>最初の1件へ</button>' : '') + '</div>';
+    };
+    var excl = [];
+    if (info.totalRows) excl.push('合計の行 ' + info.totalRows);
+    if (info.blank) excl.push('チーム名が空の行 ' + info.blank);
+    if (info.example) excl.push('記入例・注記の行 ' + info.example);
+    if (info.excluded) excl.push('退部・休部など ' + info.excluded + '人');
+    $('sum').innerHTML = '<div class="kpi">' +
+      kp('チーム', nLive, '', '継続 ' + nCont + '・新規 ' + (nLive - nCont)) +
+      kp('選手', st, '人', '男子 ' + sm + '・女子 ' + sf) +
+      (nClosed ? kp('解散・休止', nClosed, '', '合計に入れません', 'mute') : '') + '</div>' +
+      (!teams.length ? ''
+        : nErr ? banner('err', 'error', '直す行が ' + nErr + ' 件あります', '赤い行の「確認事項」を見て、表の中で直してください。', true)
+        : nWarn ? banner('warn', 'info', '確認だけでよい行が ' + nWarn + ' 件あります', 'オレンジの行を確かめて、表の下の「確認しました」にチェックを入れてください。', true)
+        : banner('ok', 'check_circle', '直すところはありません', 'チーム名と人数を確かめて「次へ」を押してください。', false)) +
+      (excl.length ? '<div class="excl">数えなかった行：' + excl.join('・') + '</div>' : '');
     stats = { nErr: nErr, nWarn: nWarn };
     show($('chk-warn-wrap'), nWarn > 0);
     updateNav();
@@ -1235,19 +1319,30 @@
       var t = find(b);
       if (!t || !confirm('「' + (t.name || '（名前なし）') + '」の行を削除しますか？')) return;
       teams = teams.filter(function (x) { return x !== t; });
-      if (t.prev) { dropped.push(t.prev); $('chk-drop').checked = false; }
+      if (t.prev) dropped.push(t.prev);
       renderTeams();
     });
-    $('drop-list').addEventListener('click', function (e) {
-      var b = e.target.closest('[data-adddrop]');
+    document.querySelector('section[data-step="4"]').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-drop],[data-drop-all],[data-undrop]');
       if (!b) return;
-      var p = dropped.splice(+b.dataset.adddrop, 1)[0];
-      var r = resolveCity(p.city);
-      teams.push({ uid: uidSeq++, name: p.name, cityRaw: p.city, city: r.city, cityNote: '', cityErr: r.err || '', male: null, female: null, totalDecl: null, mgr: null, place: '', hp: '', rows: 1, unknown: 0, bad: [], prev: p, manual: true, status: 'active' });
+      if (b.hasAttribute('data-drop-all')) {
+        if (!confirm('残りの ' + dropped.length + ' チームを、まとめて「解散・休止」にしますか？')) return;
+        while (dropped.length) takeDropped(0, 'closed');
+        renderTeams();
+        return;
+      }
+      if (b.dataset.undrop) {
+        var u = teams.find(function (t) { return t.uid === +b.dataset.undrop; });
+        if (!u) return;
+        teams = teams.filter(function (t) { return t !== u; });
+        if (u.prev) dropped.push(u.prev);
+        renderTeams();
+        return;
+      }
+      var t = takeDropped(+b.dataset.i, b.dataset.drop);
       renderTeams();
-      // 追加したチームは③で人数を入れてもらう
-      goStep(3);
-      focusLast();
+      // 今年も活動するチームは③で人数を入れてもらう
+      if (t && t.status === 'active') { goStep(3); focusLast(); }
     });
     $('btn-add').addEventListener('click', function () {
       teams.push({ uid: uidSeq++, name: '', cityRaw: '', city: '', cityNote: '', cityErr: '', male: null, female: null, totalDecl: null, mgr: null, place: '', hp: '', rows: 1, unknown: 0, bad: [], prev: null, manual: true, status: 'active' });
@@ -1255,10 +1350,10 @@
       focusLast();
     });
     $('only-issues').addEventListener('change', refreshAll);
-    ['chk-drop', 'chk-warn', 'chk-consent'].forEach(function (id) { $(id).addEventListener('change', updateNav); });
+    ['chk-warn', 'chk-consent'].forEach(function (id) { $(id).addEventListener('change', updateNav); });
     ['rep-name', 'rep-mail'].forEach(function (id) { $(id).addEventListener('input', updateNav); });
     ['rep-name', 'rep-mail', 'rep-note'].forEach(function (id) { $(id).addEventListener('input', saveDraft); });
-    ['chk-drop', 'chk-warn', 'chk-consent'].forEach(function (id) { $(id).addEventListener('change', saveDraft); });
+    ['chk-warn', 'chk-consent'].forEach(function (id) { $(id).addEventListener('change', saveDraft); });
     $('draft-box').addEventListener('click', function (e) {
       var b = e.target.closest('[data-draft]');
       if (!b) return;
@@ -1266,14 +1361,33 @@
       else if (confirm('途中まで入力した内容を破棄しますか？')) { lsDel(draftKey()); $('draft-box').innerHTML = ''; }
     });
     $('btn-csv').addEventListener('click', downloadCSV);
+    $('btn-print').addEventListener('click', function () { window.print(); });
+    window.addEventListener('beforeprint', function () { if (step === 6) $('done-detail').open = true; });
     document.addEventListener('click', function (e) {
+      if (e.target.closest('#btn-remap')) { e.preventDefault(); openMap(); }
+      var j = e.target.closest('[data-jump]');
+      if (j) { e.preventDefault(); jumpTo(j.dataset.jump); }
       if (e.target.closest('[data-csv]')) { e.preventDefault(); downloadCSV(); }
       if (e.target.closest('[data-retry]')) { e.preventDefault(); if (!needFor(5)) submit(); }
     });
     $('btn-again').addEventListener('click', function () { goStep(3); });
     $('btn-back').addEventListener('click', function () { if (step > 1) goStep(step - 1); });
     $('btn-next').addEventListener('click', function () { if (needFor(step)) return; if (step === 5) submit(); else goStep(step + 1); });
-    $('stepper').addEventListener('click', function (e) { var b = e.target.closest('[data-go]'); if (b && +b.dataset.go < step) goStep(+b.dataset.go); });
+    $('stepper').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-go]');
+      if (!b || +b.dataset.go >= step) return;
+      if (+b.dataset.go === 2 && skipped(2) && canMap()) openMap();
+      else goStep(+b.dataset.go);
+    });
+    $('map-list').addEventListener('change', function (e) {
+      var s = e.target.closest('select[data-col]');
+      if (!s) return;
+      roles[+s.dataset.col] = s.value;
+      memo = null;
+      if (s.value === 'team') roles = roles.map(function (r, i) { return (r === 'team' && i !== +s.dataset.col) ? 'skip' : r; });
+      aggregateAndBuild();
+      renderMap();
+    });
     document.querySelectorAll('.mode button').forEach(function (b) {
       b.addEventListener('click', function () {
         if (mode === b.dataset.mode || resumed) return;
@@ -1284,6 +1398,15 @@
         renderMap();
       });
     });
+  }
+  // ③ 赤・オレンジの最初の行へ
+  function jumpTo(lv) {
+    var tr = document.querySelector('#teams-tbl tr.lv-' + lv + ':not(.hidden)');
+    if (!tr) return;
+    tr.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    tr.classList.remove('flash'); void tr.offsetWidth; tr.classList.add('flash');
+    var f = tr.querySelector('.bad') || tr.querySelector('input,select');
+    if (f) setTimeout(function () { f.focus({ preventScroll: true }); }, 350);
   }
   function focusLast() {
     var rows = document.querySelectorAll('#teams-tbl tbody tr[data-uid]');
@@ -1326,11 +1449,11 @@
     var total = live.reduce(function (s, t) { return s + (t.total || 0); }, 0);
     $('result').innerHTML = '';
     if (org.demo || !GAS) {
-      rememberFormat();
+      rememberFormat(); rememberRep(); renderDone(data, '');
       clearTimeout(saveTimer); lsDel(draftKey());
       $('done-title').textContent = 'お試しのため、送信はしていません';
       $('done-msg').innerHTML = live.length + 'チーム・' + total + '人。実際にはこの内容が事務局に届きます（個人情報は含まれません）。' +
-        '<details style="text-align:left;margin-top:12px"><summary class="muted">送信される内容を見る</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto;background:#f6f6f6;padding:8px;border-radius:8px">' + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
+        '<details id="done-demo" style="text-align:left;margin-top:12px"><summary class="muted">送信されるデータ（お試し用の表示）</summary><pre style="white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto;background:#f6f6f6;padding:8px;border-radius:8px">' + esc(JSON.stringify(data, null, 2)) + '</pre></details>';
       goStep(6);
       return;
     }
@@ -1340,7 +1463,7 @@
       .then(function (r) { if (!r.ok) throw new Error('サーバーの応答 ' + r.status); return r.json(); })
       .then(function (d) {
         if (!d || !d.ok) throw new Error(d && d.error ? d.error : '受け付けられませんでした');
-        rememberFormat();
+        rememberFormat(); rememberRep(); renderDone(data, d.id);
         clearTimeout(saveTimer); lsDel(draftKey());
         $('done-title').textContent = '提出を受け付けました';
         $('done-msg').innerHTML = live.length + 'チーム・' + total + '人<br>受付番号：<b>' + esc(d.id) + '</b>（' + esc(d.receivedAt || '') + '）<br>ご協力ありがとうございました。';
@@ -1350,6 +1473,19 @@
         showFallback(e.message || String(e), live.length, total);
         updateNav();
       });
+  }
+
+  // 完了画面の控え（印刷用の見出しと、提出したチームの一覧）
+  function renderDone(data, id) {
+    $('done-head').textContent = org.name + '　' + YEAR + '年度 競技者数の提出の控え' + (id ? '（受付番号 ' + id + '）' : '') + '　' + new Date().toLocaleString('ja-JP');
+    $('done-tbl').innerHTML = '<thead><tr><th>チーム名</th><th>市区町村</th><th>状況</th><th>男子</th><th>女子</th><th>合計</th></tr></thead><tbody>' +
+      data.teams.map(function (t) {
+        var n = function (v) { return v === null || v === undefined ? '' : v; };
+        return '<tr><td>' + esc(t.name) + '</td><td>' + esc(t.city) + '</td><td>' + esc(t.status) + '</td><td>' + n(t.male) + '</td><td>' + n(t.female) + '</td><td>' + n(t.total) + '</td></tr>';
+      }).join('') + '</tbody>';
+    var nClosed = data.teams.filter(function (t) { return t.status === STATUS.closed; }).length;
+    $('done-detail').querySelector('summary').textContent = '提出した内容を見る（' + (data.teams.length - nClosed) + 'チーム' + (nClosed ? '＋解散・休止 ' + nClosed : '') + '）';
+    $('done-detail').open = false;
   }
 
   // 送信できなかったとき：もう一度送る／CSVを保存してメールで送る
