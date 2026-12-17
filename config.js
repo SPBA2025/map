@@ -61,10 +61,10 @@ window.APP_CONFIG = {
   //   - SURVEY_GAS_URL: gas/SurveyCode.gs をデプロイしたウェブアプリの /exec URL（空ならお試しモード＝送信しない）
   //   - SURVEY_BASE_DATE: 人数の基準日（GAS側の BASE_DATE が優先。両方空なら「案内に記載の基準日」と表示）
   //   - SURVEY_FALLBACK_MAIL: 送信できなかったときにCSVを添付して送ってもらう宛先（空なら「メールを作成」ボタンを出さない）
-  SURVEY_GAS_URL: '',
+  SURVEY_GAS_URL: 'https://script.google.com/macros/s/AKfycbzEFeKKQ3nDY4ezGdUhIspHPX_6ca_cDLqqZKOIFqdB-JYkviqlNzL52KoijsmOe5Ql/exec',
   SURVEY_YEAR: 2026,
   SURVEY_BASE_DATE: '2026年12月1日',
-  SURVEY_FALLBACK_MAIL: '',
+  SURVEY_FALLBACK_MAIL: 'info@saitamabaseball.com',
 
   // 写真アップロード（Cloudinary 無署名・無料。カード未登録のため課金なし）
   CLOUDINARY_CLOUD: 'dpzmmr7r8',
