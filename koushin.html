@@ -14,11 +14,11 @@
 <style>
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
-  body{background:var(--surface);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue','Hiragino Kaku Gothic ProN',Meiryo,sans-serif;line-height:1.6;min-height:100vh;display:flex;flex-direction:column}
+  body{background:var(--surface);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','Helvetica Neue','Hiragino Kaku Gothic ProN',Meiryo,sans-serif;font-size:15px;line-height:1.65;min-height:100vh;display:flex;flex-direction:column}
   .msi{font-family:'Material Symbols Rounded';font-weight:400;font-style:normal;display:inline-block;line-height:1;letter-spacing:normal;text-transform:none;white-space:nowrap;font-feature-settings:'liga';-webkit-font-smoothing:antialiased;vertical-align:middle;user-select:none}
   button,input,select,textarea{font-family:inherit}
   .hidden{display:none!important}
-  .muted{color:var(--ink-3);font-size:12px}
+  .muted{color:var(--ink-3);font-size:13px}
 
   /* ── ヘッダー＋進み具合 ── */
   #top{position:sticky;top:0;z-index:10;box-shadow:0 1px 4px rgba(27,40,66,0.2)}
@@ -38,9 +38,9 @@
 
   /* ── 本文 ── */
   main{flex:1;width:100%;max-width:1000px;margin:0 auto;padding:22px 14px 110px}
-  .step h2{margin:0 0 6px;font-size:20px}
-  .lead{font-size:14px;color:var(--ink-3);margin:0 0 16px}
-  .note{border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0 0}
+  .step h2{margin:0 0 6px;font-size:21px;line-height:1.4}
+  .lead{font-size:15px;color:var(--ink-2);margin:0 0 16px}
+  .note{border-radius:10px;padding:10px 12px;font-size:14px;margin:10px 0 0}
   .note.info{background:#eef4ff;border:1px solid #c9dafc}
   .note.warn{background:#fff6e8;border:1px solid #f3d29a}
   .note.err{background:#fdeeee;border:1px solid #f1b9bd;color:#8a1520}
@@ -63,38 +63,70 @@
   .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
   .privacy{display:flex;gap:6px;align-items:center;font-size:12px;color:#0f5132;margin-top:14px}
   .privacy .msi{font-size:16px}
-  .btn{display:inline-flex;align-items:center;gap:6px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;color:var(--ink)}
+  .btn{display:inline-flex;align-items:center;gap:6px;border-radius:10px;border:1px solid var(--border);background:#fff;padding:8px 14px;font-size:14px;font-weight:600;cursor:pointer;color:var(--ink)}
   .btn:hover{background:var(--surface-2)}
   .btn .msi{font-size:18px}
-  .btn.sm{padding:3px 10px;font-size:12px}
+  .btn.sm{padding:4px 10px;font-size:13px}
+  .btn.pri{background:var(--spba-navy);border-color:var(--spba-navy);color:#fff}
+  .btn.pri:hover{background:#2a3b5e}
+  .linkbtn{border:none;background:none;color:var(--action);cursor:pointer;font-size:inherit;padding:0;text-decoration:underline}
 
   .mode{display:inline-flex;border:1px solid var(--border);border-radius:999px;overflow:hidden;background:#fff}
-  .mode button{border:none;background:#fff;padding:8px 16px;font-size:13px;cursor:pointer}
+  .mode button{border:none;background:#fff;padding:8px 16px;font-size:14px;cursor:pointer}
   .mode button.on{background:var(--spba-navy);color:#fff;font-weight:700}
-  .q{font-size:14px;font-weight:700;margin:18px 0 6px}
-  .resumed .mode,.resumed .q,.resumed .tblwrap,.resumed #sheet-row{display:none!important}
+  .q{font-size:15px;font-weight:700;margin:18px 0 6px}
+  .resumed .mode,.resumed .q,.resumed #map-list,.resumed #sheet-row{display:none!important}
+  #sheet-row select,select.nice{font-size:14px;padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--ink);max-width:100%}
   #draft-box .note{margin:0 0 14px}
 
   .tblwrap{overflow:auto;border:1px solid var(--border);border-radius:10px;margin-top:8px;max-height:calc(100vh - 330px);min-height:180px;background:#fff}
-  table{border-collapse:collapse;width:100%;font-size:13px}
+  table{border-collapse:collapse;width:100%;font-size:14px}
   th,td{border-bottom:1px solid #eee;padding:6px 8px;text-align:left;vertical-align:top;white-space:nowrap}
-  thead th{position:sticky;top:0;background:#f4f6fa;z-index:1;font-size:12px}
-  #map-tbl thead tr:nth-child(2) th{top:31px}
-  #map-tbl select{font-size:12px;padding:3px;border-radius:6px;border:1px solid var(--border);max-width:170px}
-  #map-tbl td.role-person{color:#aaa}
-  #map-tbl td.role-skip{color:#bbb}
-  .samp{max-width:160px;overflow:hidden;text-overflow:ellipsis}
+  thead th{position:sticky;top:0;background:#f4f6fa;z-index:1;font-size:13px}
 
-  .sum{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-  .sum .k{background:#fff;border:1px solid var(--border);border-radius:10px;padding:4px 12px;font-size:12px}
-  .sum .k b{font-size:16px;margin-left:4px}
-  .sum .k.err b{color:var(--spba-red)}
-  .sum .k.warn b{color:var(--caution)}
+  /* ② 列ごとの読み取り方（1列＝1行の縦の一覧） */
+  .maplist{border:1px solid var(--border);border-radius:12px;background:#fff;overflow:hidden;margin-top:8px}
+  .mcol{display:grid;grid-template-columns:minmax(150px,1fr) 240px minmax(0,1.5fr);gap:6px 12px;align-items:center;padding:10px 14px;border-top:1px solid #eee}
+  .maplist>.mcol:first-child{border-top:none}
+  .mcol .mh{font-weight:600;word-break:break-all}
+  .mcol .cl{display:inline-block;font-size:11px;color:var(--ink-3);background:var(--surface-2);border-radius:4px;padding:0 5px;margin-right:6px;font-weight:400;vertical-align:1px}
+  .mcol select{font-size:14px;padding:7px 8px;border-radius:8px;border:1px solid var(--border);width:100%;background:#fff;color:var(--ink)}
+  .mcol.used select{border-color:#8fb0e3;background:#f3f7ff;font-weight:600}
+  .mcol .mv{font-size:13px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mcol .mv .lb{font-size:11px;margin-right:4px}
+  .mcol.off .mh{color:#7b818b;font-weight:400}
+  .maplist details>summary{padding:10px 14px;cursor:pointer;color:var(--action);font-size:14px;border-top:1px solid #eee;background:#fafbfc}
+  .maplist details[open]>summary{border-bottom:1px solid #eee}
+  .maplist details .mcol:first-of-type{border-top:none}
+
+  #read-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:14px;color:var(--ink-2);background:#fff;border:1px solid var(--border);border-radius:10px;padding:8px 12px;margin:0 0 12px}
+  #read-line .msi{font-size:18px;color:var(--ink-3)}
+  #read-line .tx{flex:1;min-width:220px}
+  .kpi{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 12px}
+  .kpi .kp{background:#fff;border:1px solid var(--border);border-radius:14px;padding:10px 16px;min-width:150px}
+  .kpi .kp .lb{display:block;font-size:13px;color:var(--ink-3)}
+  .kpi .kp b{display:block;font-size:30px;line-height:1.15;color:var(--ink)}
+  .kpi .kp b small{font-size:15px;margin-left:2px}
+  .kpi .kp .sub{display:block;font-size:13px;color:var(--ink-2)}
+  .kpi .kp.mute b{color:#7b818b}
+  .banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;border-radius:12px;padding:12px 14px;margin:0 0 12px;font-size:14px}
+  .banner>.msi{font-size:26px}
+  .banner .tx{flex:1;min-width:200px}
+  .banner .tx b{font-size:16px;display:block}
+  .banner.err{background:#fdeeee;border:1.5px solid #ec9aa1;color:#7a111b}
+  .banner.err>.msi{color:var(--spba-red)}
+  .banner.warn{background:#fff6e8;border:1.5px solid #f0c47c;color:#6b3a00}
+  .banner.warn>.msi{color:var(--caution)}
+  .banner.ok{background:#eaf8f0;border:1.5px solid #a8dfc0;color:#0f5132}
+  .banner.ok>.msi{color:#17663a}
+  .excl{font-size:13px;color:var(--ink-3);margin:-4px 0 10px}
+  tr.flash,tr.flash td{animation:flash 1.4s ease-out}
+  @keyframes flash{0%{background:#ffe9a8}100%{}}
   .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   .tools .sp{flex:1}
   #teams-tbl input[type=text]{width:190px}
-  #teams-tbl input[type=number]{width:60px}
-  #teams-tbl input,#teams-tbl select{font-size:13px;padding:4px 6px;border:1px solid var(--border);border-radius:6px}
+  #teams-tbl input[type=number]{width:64px}
+  #teams-tbl input,#teams-tbl select{font-size:14px;padding:5px 7px;border:1px solid var(--border);border-radius:6px;background:#fff;color:var(--ink)}
   #teams-tbl tr.lv-err td{background:#fff5f5}
   #teams-tbl tr.lv-err td:first-child{box-shadow:inset 4px 0 0 var(--spba-red)}
   #teams-tbl tr.lv-warn td:first-child{box-shadow:inset 4px 0 0 var(--spba-orange)}
@@ -102,7 +134,7 @@
   #teams-tbl tr.closed input,#teams-tbl tr.closed select:not(.st-sel){opacity:.5}
   #teams-tbl .st-sel{max-width:118px}
   #teams-tbl input.bad,#teams-tbl select.bad{border-color:var(--spba-red);background:#fff}
-  .iss{white-space:normal;min-width:220px;font-size:12px}
+  .iss{white-space:normal;min-width:220px;font-size:13px}
   .iss div{margin:1px 0}
   .iss .err{color:#a3121f;font-weight:600}
   .iss .warn{color:#9a4a00}
@@ -110,28 +142,40 @@
   .tag{display:inline-block;font-size:11px;border-radius:999px;padding:1px 8px;font-weight:700}
   .tag.cont{background:#e6f4ea;color:#17663a}
   .tag.new{background:#e8efff;color:#1a3fa0}
-  .raw{font-size:11px;color:var(--ink-3)}
+  .raw{font-size:12px;color:var(--ink-3)}
   .del{border:none;background:none;color:#999;cursor:pointer;padding:2px}
   .del:hover{color:var(--spba-red)}
   label.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;cursor:pointer}
   label.chk input{margin-top:4px;width:16px;height:16px}
   .confirm{margin-top:14px;padding:12px 14px;border-radius:12px;background:#fff;border:1.5px solid var(--spba-orange)}
 
-  .drop-list{margin:0;padding:0;list-style:none;font-size:13px;max-height:calc(100vh - 380px);min-height:160px;overflow:auto}
-  .drop-list li{display:flex;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px dashed #eee;flex-wrap:wrap}
-  .drop-list li .nm{font-weight:600}
+  .drop-list{margin:0;padding:0;list-style:none;font-size:14px}
+  .drop-list li{display:flex;gap:6px 12px;align-items:center;padding:10px 4px;border-bottom:1px solid #eee;flex-wrap:wrap}
+  .drop-list li:last-child{border-bottom:none}
+  .drop-list li .who{flex:1;min-width:200px}
+  .drop-list li .nm{font-weight:600;display:block}
+  .drop-list .ch{display:inline-flex;flex-wrap:wrap;gap:6px}
+  .drop-list .ch .btn{padding:6px 10px;font-size:13px}
+  .drop-list li.decided{background:#fafbfc}
+  .drop-list li.decided .nm{font-weight:400}
+  .drop-list .res{font-size:13px;font-weight:600;color:var(--ink-2)}
+  .drop-h{font-size:14px;font-weight:700;margin:16px 0 6px}
 
   .recap{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:16px}
-  .recap div{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:12px;color:var(--ink-3)}
+  .recap div{background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;font-size:13px;color:var(--ink-3)}
   .recap b{display:block;font-size:20px;color:var(--ink)}
   .form{display:grid;grid-template-columns:130px 1fr;gap:10px 12px;align-items:center;max-width:600px}
-  .form input,.form textarea{border:1px solid var(--border);border-radius:8px;padding:9px 10px;font-size:14px;width:100%;margin:0}
+  .form input,.form textarea{border:1px solid var(--border);border-radius:8px;padding:9px 10px;font-size:15px;width:100%;margin:0}
   .req{color:var(--spba-red);font-size:11px;margin-left:4px}
   #result pre{white-space:pre-wrap;font-size:11px;max-height:240px;overflow:auto;background:#f6f6f6;padding:8px;border-radius:8px}
 
   .done{text-align:center;padding:40px 10px}
   .done>.msi{font-size:64px;color:var(--green)}
   .done h2{font-size:22px}
+  .done-detail{max-width:760px;margin:18px auto 0;text-align:left}
+  .done-detail>summary{cursor:pointer;color:var(--action);text-align:center}
+  .done-detail .tblwrap{max-height:none;min-height:0}
+  .print-only{display:none}
 
   /* ── 下のボタン ── */
   #nav{position:fixed;left:0;right:0;bottom:0;z-index:10;background:#fff;border-top:1px solid var(--border);box-shadow:0 -2px 8px rgba(0,0,0,0.06);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
@@ -151,6 +195,42 @@
     #nav button{padding:10px 12px;font-size:14px}
     #btn-next{min-width:110px}
     #nav-msg{font-size:12px}
+    main{padding:16px 10px 110px}
+    .mcol{grid-template-columns:1fr 1fr;padding:10px 12px}
+    .mcol .mv{grid-column:1/-1}
+    .kpi .kp{flex:1;min-width:130px;padding:8px 12px}
+    .kpi .kp b{font-size:26px}
+    /* ③ チーム一覧は1チーム＝1枚のカード */
+    #teams-wrap{max-height:none;min-height:0;overflow:visible;border:none;background:none}
+    #teams-tbl,#teams-tbl tbody{display:block}
+    #teams-tbl thead{display:none}
+    #teams-tbl tr[data-uid]{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px;background:#fff;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:10px;position:relative}
+    #teams-tbl tr[data-uid] td{display:block;border:none;padding:0;white-space:normal;background:none!important;box-shadow:none!important;min-width:0}
+    #teams-tbl td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:var(--ink-3)}
+    #teams-tbl tr[data-uid] td.c-no{display:none}
+    #teams-tbl td.c-name,#teams-tbl td.c-city,#teams-tbl td.c-st,#teams-tbl td.c-prev,#teams-tbl td.iss{grid-column:1/-1}
+    #teams-tbl tr[data-uid] td.c-name{padding-right:34px}
+    #teams-tbl td.c-del{position:absolute;top:6px;right:4px}
+    #teams-tbl input,#teams-tbl select{font-size:16px;width:100%!important;max-width:none!important;padding:7px 8px}
+    #teams-tbl tr.lv-err{border:1.5px solid #ec9aa1;border-left:6px solid var(--spba-red);background:#fffafa}
+    #teams-tbl tr.lv-warn{border-left:6px solid var(--spba-orange)}
+    #teams-tbl td.tot b{font-size:18px;line-height:2}
+    .drop-list .ch{width:100%}
+    .drop-list .ch .btn{flex:1;justify-content:center}
+    .drop-list .ch .btn .msi{display:none}
+  }
+  @media print{
+    #top,#nav,.no-print,#done-demo{display:none!important}
+    body{background:#fff;font-size:12px}
+    main{padding:0;max-width:none}
+    .done{padding:0;text-align:left}
+    .done>.msi{display:none}
+    .done h2{font-size:18px}
+    .print-only{display:block}
+    .done-detail{max-width:none}
+    .done-detail>summary{display:none}
+    .done-detail .tblwrap{border:none;overflow:visible}
+    thead th{position:static}
   }
 </style>
 </head>
@@ -204,37 +284,37 @@
   <section class="step hidden" data-step="2">
     <h2>読み取り方は合っていますか？</h2>
     <p class="lead" id="map-lead"></p>
-    <div class="row hidden" id="sheet-row"><span class="muted">シート</span><select id="sheet-sel"></select></div>
+    <div class="row hidden" id="sheet-row"><span>読み込むシート</span><select id="sheet-sel"></select></div>
     <div class="q">この表は…</div>
     <div class="mode" role="group" aria-label="表の形式">
       <button data-mode="table">1行に1チーム（人数表）</button>
       <button data-mode="roster">1行に1人（選手名簿）</button>
     </div>
-    <div class="q">各列の意味 <span class="muted" style="font-weight:400">違う列だけプルダウンで直してください</span></div>
-    <div class="tblwrap" style="max-height:300px"><table id="map-tbl"></table></div>
+    <div class="q">各列の意味 <span class="muted" style="font-weight:400">違う列だけ、プルダウンで直してください</span></div>
+    <div id="map-list" class="maplist"></div>
     <div id="map-msg"></div>
   </section>
 
   <!-- ③ チーム -->
   <section class="step hidden" data-step="3">
     <h2>チームと人数を確認してください</h2>
-    <p class="lead"><b style="color:var(--spba-red)">赤い行</b>は直してください。<b style="color:var(--caution)">オレンジの行</b>は確認だけで大丈夫です。表の中で直接直せます。</p>
-    <div class="sum" id="sum"></div>
+    <div id="read-line"></div>
+    <div id="sum"></div>
     <div class="tools">
-      <label class="chk" style="font-size:13px"><input type="checkbox" id="only-issues">確認が必要な行だけ表示</label>
+      <label class="chk" style="font-size:14px"><input type="checkbox" id="only-issues">確認が必要な行だけ表示</label>
       <span class="sp"></span>
       <button class="btn sm" id="btn-add"><span class="msi">add</span>チームを追加</button>
     </div>
-    <div class="tblwrap"><table id="teams-tbl"></table></div>
+    <div class="tblwrap" id="teams-wrap"><table id="teams-tbl"></table></div>
     <div class="confirm hidden" id="chk-warn-wrap"><label class="chk"><input type="checkbox" id="chk-warn">オレンジの行の内容を確認しました</label></div>
   </section>
 
   <!-- ④ 前年度にあって今回無いチーム -->
   <section class="step hidden" data-step="4">
-    <h2>前年度にあったチームが <span id="drop-n"></span> 件、今回の表にありません</h2>
-    <p class="lead">今年度も活動しているチームは「追加」を押してください。解散・休部などで今年度の登録が無ければ、そのままで大丈夫です。</p>
-    <div class="box" style="padding:6px 12px"><ul class="drop-list" id="drop-list"></ul></div>
-    <div class="confirm"><label class="chk"><input type="checkbox" id="chk-drop">残っているチームは、今年度は登録が無いことを確認しました</label></div>
+    <h2 id="drop-title"></h2>
+    <p class="lead">前年度にあったのに、今回の表に無いチームです。1つずつ、今年度の状況を選んでください。</p>
+    <div id="drop-todo"></div>
+    <div id="drop-done"></div>
   </section>
 
   <!-- ⑤ 提出 -->
@@ -247,6 +327,7 @@
       <label for="rep-mail">連絡先メール<span class="req">必須</span></label><input id="rep-mail" type="email" autocomplete="email" placeholder="確認のご連絡用">
       <label for="rep-note">事務局への連絡</label><textarea id="rep-note" style="min-height:60px" placeholder="任意（例：マネージャーは含めていません）"></textarea>
     </div>
+    <p class="muted" style="margin:6px 0 0">ご担当者名とメールは、次回の入力を省くため、このブラウザに記憶します。</p>
     <div class="confirm" id="chk-consent-wrap"><label class="chk"><input type="checkbox" id="chk-consent"><span>提出データ（個人情報を除く）を協議会が公表・チームマップ等に二次利用することに同意します<span class="req" id="consent-req">必須</span></span></label></div>
     <div id="result"></div>
   </section>
@@ -255,13 +336,16 @@
   <section class="step hidden" data-step="6">
     <div class="done">
       <span class="msi">task_alt</span>
+      <p class="print-only" id="done-head"></p>
       <h2 id="done-title">提出を受け付けました</h2>
       <p id="done-msg"></p>
-      <div class="row" style="justify-content:center">
+      <div class="row no-print" style="justify-content:center">
+        <button class="btn" id="btn-print"><span class="msi">print</span>控えを印刷</button>
         <button class="btn" id="btn-csv"><span class="msi">download</span>控えをCSVで保存</button>
         <button class="btn" id="btn-again"><span class="msi">edit</span>内容を直して出し直す</button>
       </div>
-      <p class="muted">間違いに気づいたら、同じURLからいつでも出し直せます（最新の提出が使われます）。</p>
+      <p class="muted no-print">間違いに気づいたら、同じURLからいつでも出し直せます（最新の提出が使われます）。</p>
+      <details class="done-detail" id="done-detail"><summary>提出した内容を見る</summary><div class="tblwrap"><table id="done-tbl"></table></div></details>
     </div>
   </section>
 </main>
@@ -281,6 +365,6 @@
 <script src="config.js?v=20261217"></script>
 <script src="data/saitama-muni.js?v=20260618"></script>
 <script src="data/teams-data.js?v=20261111"></script>
-<script src="js/koushin.js?v=2026121702"></script>
+<script src="js/koushin.js?v=2026121703"></script>
 </body>
 </html>
