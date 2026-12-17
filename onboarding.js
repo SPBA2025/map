@@ -80,6 +80,8 @@
   function open(force) {
     if (!force) {
       try { if (localStorage.getItem(KEY) === 'true') return; } catch(e) {}
+      // チーム・公園を直接開くリンク（?team= / ?tk= / ?park= / ?ll=）で来た人には出さない。目的の画面をふさがないため（次に普通に開いたときに出る）
+      try { const q = new URLSearchParams(location.search); if (q.get('team') || q.get('tk') || q.get('park') || q.get('ll')) return; } catch(e) {}
     }
     if (document.getElementById('onboarding-overlay')) return;
     injectStyle();

@@ -1093,6 +1093,8 @@ function renderModalContent(park, toilet, parking) {
       <span class="msi" style="font-size:22px">${cbIcon}</span>
       <span style="font-weight:700;font-size:13px">${cbText}</span>
     </div>
+    ${park.catchball === false || !park.lat || !park.lng ? '' : `<a href="https://www.google.com/maps/dir/?api=1&destination=${Number(park.lat).toFixed(6)},${Number(park.lng).toFixed(6)}" target="_blank" rel="noopener" style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;margin-bottom:14px;background:#1b2842;color:#fff;text-decoration:none;border-radius:8px">
+      <span><b style="display:block;font-size:14px">ここへの行き方を見る</b><small style="font-size:11px;opacity:.8">Google マップで道順を開きます</small></span><span class="msi" style="font-size:20px">directions</span></a>`}
     ${nearbyTeamsTeaserHtml(park)}
     <div class="park-row">
       <span class="park-row-label">住所</span>

@@ -16,7 +16,8 @@
 
   var TOKEN_KEY = 'spba_admin_token';
   var token = '';
-  var currentTab = 'park';       // 'park' | 'team'
+  var currentTab = 'week';       // 'week'（今週・最初に開く） | 'park' | 'team' | 'access' | 'sns'
+  var loadSeq = 0;               // タブを素早く切り替えたとき、古い応答で上書きしないための番号
   var currentView = 'pending';   // 'pending'（承認待ち） | 'history'（履歴）
 
   var $ = function (id) { return document.getElementById(id); };
@@ -48,7 +49,7 @@
     bindGate();
     bindTabs();
     bindViews();
-    $('refresh-btn').addEventListener('click', loadList);
+    $('refresh-btn').addEventListener('click', function () { loadList(true); });
     bindLightbox();
 
     if (token) { showTabs(); loadList(); } else { showGate(); }
@@ -57,24 +58,60 @@
   // ── タブ ──────────────────────────────────────
   function showTabs() {
     var tb = $('tabbar'); if (tb) tb.style.display = 'flex';
-    var vb = $('viewbar'); if (vb) vb.style.display = 'flex';
+    // 今週・アクセスタブには「承認待ち／履歴」の切り替えがない
+    var appr = (currentTab === 'park' || currentTab === 'team');
+    var vb = $('viewbar'); if (vb) vb.style.display = appr ? 'flex' : 'none';
+    var bb = $('backbar'); if (bb) bb.style.display = appr ? 'flex' : 'none';
+    var bt = $('back-title'); if (bt) bt.textContent = currentTab === 'park' ? '公園の承認' : (currentTab === 'team' ? 'チームの承認' : '');
   }
   function hideTabs() {
     var tb = $('tabbar'); if (tb) tb.style.display = 'none';
     var vb = $('viewbar'); if (vb) vb.style.display = 'none';
+    var bb = $('backbar'); if (bb) bb.style.display = 'none';
   }
+  // タブの中の小見出し切り替え（見られ方・広報）。選んだものは覚えておき、読み直しても同じところを開く
+  var subSel = {};
+  window.ShoninDesk = {
+    sub: function (name, items) {
+      var cur = subSel[name] || items[0][0];
+      return '<div class="dk-sub" data-subnav="' + name + '">' + items.map(function (it) {
+        return '<button type="button" data-sub="' + it[0] + '"' + (it[0] === cur ? ' class="on"' : '') + '>' + esc(it[1]) + '</button>';
+      }).join('') + '</div>';
+    },
+    grp: function (name, key, first, html) {
+      var cur = subSel[name] || first;
+      return '<div class="dk-grp" data-grp="' + key + '"' + (key === cur ? '' : ' hidden') + '>' + html + '</div>';
+    },
+    open: function (name, key) { subSel[name] = key; }
+  };
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.dk-sub button');
+    if (!b) return;
+    var nav = b.parentNode, key = b.getAttribute('data-sub');
+    subSel[nav.getAttribute('data-subnav')] = key;
+    nav.querySelectorAll('button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    document.querySelectorAll('#list .dk-grp').forEach(function (g) { g.hidden = g.getAttribute('data-grp') !== key; });
+  });
   function bindTabs() {
+    var back = $('back-btn'); if (back) back.addEventListener('click', function () { goTab('week'); });
     var tabs = document.querySelectorAll('#tabbar .tab');
     tabs.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var tab = btn.dataset.tab;
-        if (tab === currentTab) return;
-        currentTab = tab;
-        tabs.forEach(function (b) { b.classList.toggle('on', b.dataset.tab === tab); });
-        $('list').innerHTML = '';
-        loadList();
-      });
+      btn.addEventListener('click', function () { goTab(btn.dataset.tab); });
     });
+  }
+  // 今週タブの「開く」ボタンからも呼ぶ。承認待ちを開くときは表示を「承認待ち」に戻す
+  function goTab(tab) {
+    if (tab === currentTab) return;
+    currentTab = tab;
+    var top = (tab === 'park' || tab === 'team') ? 'week' : tab;   // 公園・チームの承認は「今日やること」の中
+    document.querySelectorAll('#tabbar .tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === top); });
+    if ((tab === 'park' || tab === 'team') && currentView !== 'pending') {
+      currentView = 'pending';
+      document.querySelectorAll('#viewbar .view').forEach(function (b) { b.classList.toggle('on', b.dataset.view === 'pending'); });
+    }
+    $('list').innerHTML = '';
+    try { window.scrollTo(0, 0); } catch (e) {}
+    loadList();
   }
 
   // ── 表示切替（承認待ち / 履歴） ────────────────
@@ -132,6 +169,17 @@
     bar.innerHTML = icon + '<span>' + text + '</span>';
   }
 
+  function setAccessStatus(text, loading) {
+    setStatus(text, loading);
+    if (!loading) {
+      var ic = $('status-bar').querySelector('.msi');
+      if (ic) ic.textContent = 'insights';
+    }
+  }
+
+  // 古い応答（別タブへ切り替えた後に届いたもの）を捨てる
+  function stale(seq) { return seq !== loadSeq; }
+
   function onTokenError() {
     try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
     token = '';
@@ -139,12 +187,51 @@
   }
 
   // ── 一覧取得（タブで振り分け） ─────────────────
-  function loadList() {
+  function loadList(fromRefreshBtn) {
     if (!token) { showGate(); return; }
     $('gate').style.display = 'none';
     showTabs();
     $('refresh-btn').style.display = '';
     $('empty-state').style.display = 'none';
+    var seq = ++loadSeq;
+    if (currentTab === 'week') {
+      if (!window.ShoninWeek) { setStatus('今週の部品を読み込めませんでした。ページを再読み込みしてください。', false); return; }
+      window.ShoninWeek.load({
+        parkUrl: (typeof GAS_URL !== 'undefined') ? GAS_URL : '',
+        teamUrl: teamUrl(),
+        token: token,
+        fresh: fromRefreshBtn === true,
+        onTokenError: onTokenError,
+        setStatus: setStatus,
+        isStale: function () { return seq !== loadSeq; },
+        goTab: goTab
+      });
+      return;
+    }
+    if (currentTab === 'sns') {
+      if (!window.ShoninSns) { setStatus('SNS・HP の部品を読み込めませんでした。ページを再読み込みしてください。', false); return; }
+      window.ShoninSns.load({
+        url: teamUrl(),
+        token: token,
+        fresh: fromRefreshBtn === true,
+        onTokenError: onTokenError,
+        setStatus: setStatus,
+        isStale: function () { return seq !== loadSeq; }
+      });
+      return;
+    }
+    if (currentTab === 'access') {
+      if (!window.ShoninAccess) { setStatus('アクセス表示の部品を読み込めませんでした。ページを再読み込みしてください。', false); return; }
+      window.ShoninAccess.load({
+        url: teamUrl(),
+        token: token,
+        fresh: fromRefreshBtn === true,
+        onTokenError: onTokenError,
+        setStatus: setAccessStatus,
+        isStale: function () { return seq !== loadSeq; }
+      });
+      return;
+    }
     setStatus('読み込み中…', true);
     if (currentView === 'history') {
       if (currentTab === 'team') loadTeamHistory(); else loadParkHistory();
@@ -181,9 +268,11 @@
   // 公園（従来）
   // ════════════════════════════════════════════
   function loadParkList() {
+    var seq = loadSeq;
     fetch(GAS_URL + '?action=adminList&token=' + encodeURIComponent(token))
       .then(function (r) { return r.json(); })
       .then(function (res) {
+        if (stale(seq)) return;
         if (!res || res.ok === false) {
           if (res && res.error === 'token') onTokenError();
           else setStatus('取得に失敗しました（' + ((res && res.error) || '不明') + '）', false);
@@ -192,6 +281,7 @@
         renderParkList(res.items || []);
       })
       .catch(function (err) {
+        if (stale(seq)) return;
         setStatus('通信に失敗しました。更新ボタンで再試行してください。', false);
         console.warn('adminList error', err);
       });
@@ -326,9 +416,11 @@
 
   // ── 公園: 履歴 ────────────────────────────────
   function loadParkHistory() {
+    var seq = loadSeq;
     fetch(GAS_URL + '?action=adminHistory&token=' + encodeURIComponent(token))
       .then(function (r) { return r.json(); })
       .then(function (res) {
+        if (stale(seq)) return;
         if (!res || res.ok === false) {
           if (res && res.error === 'token') onTokenError();
           else setStatus('取得に失敗しました（' + ((res && res.error) || '不明') + '）', false);
@@ -339,6 +431,7 @@
         renderParkHistory(res.approved || [], res.rejected || []);
       })
       .catch(function (err) {
+        if (stale(seq)) return;
         setStatus('通信に失敗しました。更新ボタンで再試行してください。', false);
         console.warn('adminHistory error', err);
       });
@@ -436,6 +529,7 @@
   function teamUrl() { return window.TEAM_GAS_URL || ''; }
 
   function loadTeamList() {
+    var seq = loadSeq;
     var base = teamUrl();
     if (!base) {
       $('list').innerHTML = '';
@@ -449,6 +543,7 @@
     fetch(base + sep + 'action=adminTeamList&token=' + encodeURIComponent(token))
       .then(function (r) { return r.json(); })
       .then(function (res) {
+        if (stale(seq)) return;
         if (!res || res.ok === false) {
           if (res && res.error === 'token') onTokenError();
           else setStatus('取得に失敗しました（' + ((res && res.error) || '不明') + '）', false);
@@ -457,6 +552,7 @@
         renderTeamList(res.items || []);
       })
       .catch(function (err) {
+        if (stale(seq)) return;
         setStatus('通信に失敗しました。更新ボタンで再試行してください。', false);
         console.warn('adminTeamList error', err);
       });
@@ -605,6 +701,7 @@
 
   // ── チーム: 履歴 ──────────────────────────────
   function loadTeamHistory() {
+    var seq = loadSeq;
     var base = teamUrl();
     if (!base) {
       $('list').innerHTML = '';
@@ -618,6 +715,7 @@
     fetch(base + sep + 'action=adminTeamHistory&token=' + encodeURIComponent(token))
       .then(function (r) { return r.json(); })
       .then(function (res) {
+        if (stale(seq)) return;
         if (!res || res.ok === false) {
           if (res && res.error === 'token') onTokenError();
           else setStatus('取得に失敗しました（' + ((res && res.error) || '不明') + '）', false);
@@ -628,6 +726,7 @@
         renderTeamHistory(res.approved || [], res.rejected || []);
       })
       .catch(function (err) {
+        if (stale(seq)) return;
         setStatus('通信に失敗しました。更新ボタンで再試行してください。', false);
         console.warn('adminTeamHistory error', err);
       });

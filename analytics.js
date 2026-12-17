@@ -353,6 +353,14 @@
     });
   }
 
+  /**
+   * team_kit — チームの方へ（掲載キット）での操作
+   * @param {string} action 'select' / 'copy_link' / 'copy_text' / 'download_qr' / 'download_square' / 'download_banner' / 'copy_embed'
+   */
+  function kitAction(action, team, city) {
+    sendEvent('team_kit', { kit_action: String(action || ''), item_name: team || '', municipality: city || '' });
+  }
+
   // ── 公開 API ────────────────────────────────
   window.Analytics = {
     localContentImpression: localContentImpression,
@@ -372,5 +380,6 @@
     listItemClick: listItemClick,
     emptyResult: emptyResult,
     gpsUse: gpsUse,
+    kitAction: kitAction,
   };
 })();

@@ -55,6 +55,24 @@ function doGet(e) {
     if (p.token !== APPROVE_TOKEN) return _tjson({ ok: false, error: 'token' });
     return _tjson(adminTeamHistory_());
   }
+  // チームの新着投稿（Instagram）: InstaFeed.gs。ファイルを追加していなければ空で返す
+  if (action === 'igFeed') {
+    return _tjson(typeof igFeed_ === 'function' ? igFeed_() : { ok: true, items: [] });
+  }
+  if (action === 'igStatus') {
+    if (p.token !== APPROVE_TOKEN) return _tjson({ ok: false, error: 'token' });
+    return _tjson(typeof igStatus_ === 'function' ? igStatus_() : { ok: false, error: 'InstaFeed.gs がありません' });
+  }
+  // アクセス集計（GA4）: Analytics.gs。管理者用ページ用なので合言葉が必要
+  if (action === 'analytics') {
+    if (p.token !== APPROVE_TOKEN) return _tjson({ ok: false, error: 'token' });
+    return _tjson(typeof analytics_ === 'function' ? analytics_({ fresh: p.fresh === '1', start: p.start, end: p.end }) : { ok: false, error: 'no_file', message: 'Analytics.gs がありません' });
+  }
+  // SNS・ホームページの数字（Instagram・X・HP）: SnsStats.gs。管理者用ページ用なので合言葉が必要
+  if (action === 'sns') {
+    if (p.token !== APPROVE_TOKEN) return _tjson({ ok: false, error: 'token' });
+    return _tjson(typeof snsSummary_ === 'function' ? snsSummary_({ fresh: p.fresh === '1' }) : { ok: false, error: 'no_file', message: 'SnsStats.gs がありません' });
+  }
   // 既定: 承認済みの差分（上書き/新規）を配信 → team-map.js が土台に重ねる
   return _tjson(getTeamOverrides());
 }
@@ -65,6 +83,7 @@ function doPost(e) {
     const d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (d.action === 'approveTeam') { return _tjson(approveTeam(d.ts, d.token, d.lat, d.lng)); }
     if (d.action === 'rejectTeam')  { return _tjson(rejectTeam(d.ts, d.token)); }
+    if (d.action === 'xEntry')      { return _tjson(typeof xEntry_ === 'function' ? xEntry_(d) : { ok: false, error: 'no_file' }); }
     return _tjson({ ok: false, error: 'unknown action' });
   } catch (err) {
     return _tjson({ ok: false, error: String(err) });
@@ -407,11 +426,18 @@ function onFormSubmit(e) {
     const vals = (e && e.values) ? e.values : [];
     const name = _str(_cell(vals, c.name));
     if (!name) return;
+    // 事務局の自動調査（定期タスク）からの送信は通知しない。承認ページには今までどおり出る
+    if (isAutoSurvey_(_cell(vals, c.submitter))) return;
     const shubetsuRaw = String(_cell(vals, c.shubetsu) || '');
     const type = (shubetsuRaw.indexOf('新規') >= 0 || shubetsuRaw.indexOf('追加') >= 0) ? '新規チーム' : '情報修正';
     const city = _str(_cell(vals, c.city));
     notifyTeamsTeam_(name, type, city, vals, c);
   } catch (err) { console.warn('onFormSubmit(team)', err); }
+}
+
+// 提供者が「事務局 自動調査」など自動調査の送信かどうか
+function isAutoSurvey_(submitter) {
+  return String(submitter == null ? '' : submitter).indexOf('自動調査') >= 0;
 }
 
 function notifyTeamsTeam_(name, type, city, vals, c) {

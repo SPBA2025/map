@@ -1763,11 +1763,16 @@ window.initMap = function() {
       hasOther  ? `<a href="${e(t.other_url)}" target="_blank" rel="noopener" class="pu-sns-link pu-sns-other" style="display:inline-flex;align-items:center;gap:4px"><span class="msi" style="font-size:14px">link</span>Link</a>` : '',
       hasOldUrl ? `<a href="${e(t.url)}"       target="_blank" rel="noopener" class="pu-sns-link pu-sns-hp" style="display:inline-flex;align-items:center;gap:4px"><span class="msi" style="font-size:14px">public</span>HP</a>` : '',
     ].filter(Boolean).join('');
+    // いちばん目立つボタン：公式サイト → Instagram → X → その他 の順で1つだけ
+    const ctaTo = hasHp ? [t.hp, 'HP', '公式サイト'] : hasIg ? [t.ig, 'Instagram', 'Instagram'] : hasX ? [t.x_url, 'X', 'X'] : hasOther ? [t.other_url, 'Link', 'チームのページ'] : hasOldUrl ? [t.url, 'HP', '公式サイト'] : null;
+    const ctaHtml = ctaTo
+      ? `<a href="${e(ctaTo[0])}" target="_blank" rel="noopener" class="pu-cta" data-ext-link="1" data-cta-team="${e(t.name)}" title="${ctaTo[1]}"><span><b>見学・体験を問い合わせる</b><small>${ctaTo[2]}を開きます</small></span><span class="msi">arrow_forward</span></a>`
+      : (hasContact ? '' : `<div class="pu-cta-none">連絡先はまだ載っていません。<a href="javascript:void(0)" data-team-name="${e(t.name)}" data-city="${e(t.city)}" data-lat="${t.lat||''}" data-lng="${t.lng||''}" onclick="window.reportTeamInfo && window.reportTeamInfo(this.dataset.teamName, this.dataset.city, this.dataset.lat, this.dataset.lng)">ご存じの方は教えてください</a></div>`);
     return `<div class="team-popup-wrap">
       <div class="pu-header">
         <div class="pu-header-icon">${hasLogo ? `<img src="${e(_cldThumb(t.logo,96))}" alt="${e(t.name)}" style="width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block">` : `<span class="msi" style="font-size:18px">sports_baseball</span>`}</div>
         <div>
-          <div class="pu-team-name">${e(t.name)}</div>
+          <div class="pu-team-name">${window.JPPhrase ? window.JPPhrase.wrapHTML(t.name, e) : e(t.name)}</div>
           <div class="pu-team-loc" style="display:inline-flex;align-items:center;gap:3px"><span class="msi" style="font-size:13px">place</span>${e(t.city)}</div>
         </div>
       </div>
@@ -1777,6 +1782,7 @@ window.initMap = function() {
         ${t.gender==='mixed'?`<span class="pu-tag" style="background:#8844cc">混合</span>`:''}
         ${hasBall?`<span class="pu-tag" style="background:var(--ink-3)">${e(t.ball)}</span>`:''}
       </div>
+      ${ctaHtml}
       ${(hasLeague||hasPlace||hasAddr||hasDays||hasContact)?`<div class="team-popup-rows">
         ${hasLeague  ? `<div class="team-popup-row"><span>所属</span><span>${e(t.league)}</span></div>` : ''}
         ${hasPlace   ? `<div class="team-popup-row"><span>活動場所</span><span>${e(t.place)}</span></div>` : ''}
@@ -1790,6 +1796,9 @@ window.initMap = function() {
       <div class="pu-foot">
         <a href="javascript:void(0)" class="pu-report" data-team-name="${e(t.name)}" data-city="${e(t.city)}" data-lat="${t.lat||''}" data-lng="${t.lng||''}" onclick="window.reportTeamInfo && window.reportTeamInfo(this.dataset.teamName, this.dataset.city, this.dataset.lat, this.dataset.lng)">
           <span class="msi" style="font-size:12px;vertical-align:-2px">edit_note</span>情報の修正を提案
+        </a>
+        <a href="/team-kit.html?team=${encodeURIComponent(t.name)}&tcity=${encodeURIComponent(t.city)}" class="pu-report pu-kit" data-kit-team="${e(t.name)}" data-kit-city="${e(t.city)}">
+          <span class="msi" style="font-size:12px;vertical-align:-2px">qr_code_2</span>チームの方へ：QR・バッジ
         </a>
       </div>
       <button type="button" class="pu-close-bar" onclick="window.closeMapPopup()">閉じる</button>
@@ -2522,7 +2531,7 @@ window.initMap = function() {
         : '';
       item.innerHTML = `
         <div class="tlp-dot" style="background:${t.gender==='female'?'#e0448a':t.gender==='mixed'?'#8844cc':col};"></div>
-        <div class="tlp-name">${_escHtml(t.name)}</div>
+        <div class="tlp-name">${window.JPPhrase ? window.JPPhrase.wrapHTML(t.name, _escHtml) : _escHtml(t.name)}</div>
         <div class="tlp-city">${_escHtml(t.city)}</div>
         <div class="tlp-tags">
           <span class="tlp-tag" style="background:${col};">${CAT_JP2[t.cat]}</span>
@@ -3048,7 +3057,7 @@ window.initMap = function() {
           <div class="nbp-rank">${i+1}</div>
           <div class="nbp-dot" style="background:${col};"></div>
           <div class="nbp-info">
-            <div class="nbp-name">${_escHtml(t.name)}${nbpBall}</div>
+            <div class="nbp-name">${window.JPPhrase ? window.JPPhrase.wrapHTML(t.name, _escHtml) : _escHtml(t.name)}${nbpBall}</div>
             <div class="nbp-meta">${_escHtml(t.city)}・${CAT_JP2[t.cat]}${t.gender==='female'?' (女子)':''}${nbpLinks ? ' '+nbpLinks : ''}</div>
           </div>
           <div class="nbp-km">${km}</div>`;
@@ -3089,6 +3098,7 @@ window.initMap = function() {
     }
     document.getElementById('nbp-dist').textContent =
       withDist.length ? `最寄り ${withDist[0].km < 1 ? Math.round(withDist[0].km*1000)+'m' : withDist[0].km.toFixed(1)+'km'}` : '';
+    if (window.IgFeed) { try { window.IgFeed.nearby(body, lat, lng); } catch(e){} }
     document.getElementById('nearby-panel').classList.add('open');
     if (!usedFallback) { map.setCenter({lat, lng}); map.setZoom(13); }
   }
@@ -3199,6 +3209,7 @@ window.initMap = function() {
   window.closeNearby = function() {
     document.getElementById('nearby-panel').classList.remove('open');
     _exitTapMode();
+    if (window.IgFeed) { try { window.IgFeed.panelClosed(); } catch(e){} }
   };
   // ══════════════════════════════════════════
   // 市区町村フィルター
@@ -3678,6 +3689,23 @@ window.initMap = function() {
   })();
 
   // ══════════════════════════════════════════
+  // チームの新着投稿（Instagram） — 本体は js/ig-feed.js
+  //   GAS の action=igFeed（InstaFeed.gs）が返す最新投稿を、右下カードと近くのチームパネルに出す。
+  //   APP_CONFIG.TEAM_IG_FEED が false なら出さない。
+  // ══════════════════════════════════════════
+  (function initIgFeed() {
+    var cfg = window.APP_CONFIG || {};
+    if (!window.IgFeed || cfg.TEAM_IG_FEED === false || !cfg.TEAM_GAS_URL) return;
+    window.IgFeed.start({
+      url: cfg.TEAM_GAS_URL,
+      teams: function(){ return teamData; },
+      coords: _teamBestCoords,
+      km: haversineKm,
+      esc: _escHtml,
+    });
+  })();
+
+  // ══════════════════════════════════════════
   // ディープリンク（承認ページ「マップで確認」用）
   //   ?team=名前&city=市区町村 → 該当チームのポップアップを開く
   //   ?ll=緯度,経度            → その地点へ移動（新規チーム提案の位置確認）
@@ -3694,8 +3722,9 @@ window.initMap = function() {
       }, 350);
       return true;
     }
-    const ce = (useWardView ? [...wardData, ...cityData.filter(x => x.city !== 'さいたま市')] : cityData)
-      .find(x => x.city === t.city);
+    // ピンのないチームは市町村の位置で開く。区の表示がオフでも さいたま市○○区 のチームを開けるよう、区→市の順で探す
+    const _pool = [...(useWardView ? [] : cityData), ...wardData, ...cityData];
+    const ce = _pool.find(x => x.city === t.city) || _pool.find(x => x.city && String(t.city || '').indexOf(x.city) === 0);
     if (ce) {
       map.setCenter({ lat: ce.lat, lng: ce.lng }); map.setZoom(13);
       setTimeout(() => {
@@ -3710,8 +3739,12 @@ window.initMap = function() {
   (function handleTeamDeepLink() {
     let q = null;
     try { q = new URLSearchParams(location.search); } catch (e) { return; }
-    const name = q.get('team'), city = q.get('tcity') || '', ll = q.get('ll');  // cityは共有機能の既存パラメータと衝突するためtcity
-    if (!name && !ll) return;
+    let name = q.get('team'), city = q.get('tcity') || '';  // cityは共有機能の既存パラメータと衝突するためtcity
+    const ll = q.get('ll'), tk = q.get('tk');
+    // ?tk=短いID（掲載キットのQR・リンク用）: チーム名と市町村から作る FNV-1a ハッシュ（team-kit.html と同じ計算）
+    const nk = s => String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase();
+    const tkOf = t => { let h = 0x811c9dc5; const s = nk(t.name) + '|' + nk(t.city); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };
+    if (!name && !ll && !tk) return;
     window.__deepLinkView = true;   // 初期の県全域フィットを抑止（initMap の _fitSaitama が参照）
     const norm = s => String(s || '').normalize('NFKC').replace(/[\s　]+/g, '').toLowerCase();
     const MAX_TRIES = 25;           // 遅い回線・端末でも地図とデータの準備を待つ（約17秒）
@@ -3719,6 +3752,12 @@ window.initMap = function() {
     let tries = 0;
     const attempt = () => {
       tries++;
+      if (!name && tk) {   // チームデータの読み込みを待ってから短いIDを解決する
+        const hit = teamData.length ? teamData.find(t => tkOf(t) === tk) : null;
+        if (hit) { name = hit.name; city = hit.city; }
+        else if (!teamData.length && tries < MAX_TRIES) { setTimeout(attempt, 700); return; }
+        else { giveUp(); return; }
+      }
       if (!name && ll) {
         const map = window.__gmap;
         const p = ll.split(',').map(Number);
@@ -3751,6 +3790,8 @@ window.initMap = function() {
     sc.addEventListener('keydown', upd);
   })();
   document.addEventListener('click', function(e) {
+    const k = e.target.closest('[data-kit-team]');
+    if (k && window.Analytics && window.Analytics.listItemClick) window.Analytics.listItemClick('kit_popup', { id: '', name: k.dataset.kitTeam || '', city: k.dataset.kitCity || '' });
     const a = e.target.closest('[data-xpark]');
     if (a && window.Analytics && window.Analytics.listItemClick) window.Analytics.listItemClick('xpark_popup', { id: '', name: a.dataset.xpark || '' });
   });
@@ -3767,6 +3808,7 @@ window.initMap = function() {
       else if (link.classList.contains('pu-sns-ig') || link.title === 'Instagram') type = 'instagram';
       else if (link.classList.contains('pu-sns-other') || link.title === 'Link') type = 'other';
       window.Analytics.externalLink(link.href, type);
+      if (link.dataset.ctaTeam && window.Analytics.ctaApply) window.Analytics.ctaApply({ name: link.dataset.ctaTeam });
       return;
     }
     // チーム一覧パネル / 近傍パネルの項目クリック
